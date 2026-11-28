@@ -170,6 +170,9 @@ export default function LoginScreen() {
                       <TouchableOpacity onPress={() => router.push('/forgot-password')} activeOpacity={0.7}>
                         <Text style={styles.linkText}>Forgot password?</Text>
                       </TouchableOpacity>
+                      <TouchableOpacity onPress={() => router.push('/otp-login')} activeOpacity={0.7}>
+                        <Text style={styles.linkTextEmerald}>Login with OTP ⚡</Text>
+                      </TouchableOpacity>
                     </View>
                   </>
                 )}
@@ -309,8 +312,9 @@ const styles = StyleSheet.create({
   input: { flex: 1, paddingVertical: 12, fontSize: 14.5, color: '#0f172a' },
   showBtn: { position: 'absolute', right: 12, paddingVertical: 6, paddingHorizontal: 8 },
   showBtnText: { fontSize: 12, fontWeight: '800', color: '#2563eb' },
-  linksRow: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center' },
+  linksRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   linkText: { fontSize: 13, fontWeight: '700', color: '#2563eb' },
+  linkTextEmerald: { fontSize: 13, fontWeight: '800', color: '#059669' },
   errorBox: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -328,3 +332,4 @@ const styles = StyleSheet.create({
   busyRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   submitBtnText: { color: '#ffffff', fontSize: 15, fontWeight: '800' },
 });
+
