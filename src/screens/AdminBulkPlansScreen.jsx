@@ -44,6 +44,7 @@ export default function AdminBulkPlansScreen() {
   const [editingId, setEditingId] = useState(null);
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
+  const [originalPriceRupees, setOriginalPriceRupees] = useState('');
   const [priceRupees, setPriceRupees] = useState('');
   const [durationDays, setDurationDays] = useState('365');
   const [featuresText, setFeaturesText] = useState('');
@@ -115,6 +116,7 @@ export default function AdminBulkPlansScreen() {
     setEditingId(null);
     setCode('');
     setName('');
+    setOriginalPriceRupees('');
     setPriceRupees('');
     setDurationDays('365');
     setFeaturesText('');
@@ -152,6 +154,7 @@ export default function AdminBulkPlansScreen() {
       const payload = {
         code: code.trim().toLowerCase(),
         name: name.trim(),
+        original_price_paise: Math.round(Number(originalPriceRupees || 0) * 100),
         price_paise: Math.round(Number(priceRupees || 0) * 100),
         duration_days: Number(durationDays || 365),
         allowed_items: {
@@ -183,6 +186,7 @@ export default function AdminBulkPlansScreen() {
     setEditingId(p.id);
     setCode(p.code || '');
     setName(p.name || '');
+    setOriginalPriceRupees(p.original_price_paise ? String(Math.round(Number(p.original_price_paise) / 100)) : '');
     setPriceRupees(String(Math.round(Number(p.price_paise || 0) / 100)));
     setDurationDays(String(p.duration_days || 365));
     const feat = Array.isArray(p.features) ? p.features : [];
@@ -249,7 +253,14 @@ export default function AdminBulkPlansScreen() {
           <View style={styles.rowTwo}>
             <TextInput
               style={[styles.input, { flex: 1 }]}
-              placeholder="Price (₹)"
+              placeholder="Other Price / MRP (₹)"
+              value={originalPriceRupees}
+              onChangeText={setOriginalPriceRupees}
+              keyboardType="numeric"
+            />
+            <TextInput
+              style={[styles.input, { flex: 1 }]}
+              placeholder="Our Price (₹)"
               value={priceRupees}
               onChangeText={setPriceRupees}
               keyboardType="numeric"
