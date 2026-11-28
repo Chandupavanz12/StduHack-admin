@@ -1,20 +1,16 @@
+import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import PublicFooter from '../components/PublicFooter.jsx';
-import PublicHeader from '../components/PublicHeader.jsx';
+import AdminAuthShell from '../components/AdminAuthShell.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 
 export default function AdminOtpLoginScreen() {
@@ -100,182 +96,198 @@ export default function AdminOtpLoginScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <PublicHeader />
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={{ flex: 1 }}
+    <AdminAuthShell
+      heroLead="Admin"
+      heroAccent="OTP Login"
+      heroTagline="Manage. Monitor. Grow."
+      titleLead="Login with"
+      titleAccent="OTP!"
+      subtitle="Quick passwordless sign-in to Admin Console"
+      badgeIcon="flash"
+    >
+      <View style={styles.pillInputWrap}>
+        <Ionicons name="mail-outline" size={20} color="#065f46" style={styles.leftIcon} />
+        <TextInput
+          style={styles.pillInput}
+          placeholder="Admin Email Address"
+          placeholderTextColor="#94a3b8"
+          value={email}
+          onChangeText={setEmail}
+          autoCapitalize="none"
+          keyboardType="email-address"
+        />
+      </View>
+
+      <TouchableOpacity
+        onPress={handleSendOtp}
+        disabled={busy || resendLeftSec > 0}
+        activeOpacity={0.8}
+        style={[styles.outlineBtn, (busy || resendLeftSec > 0) && { opacity: 0.6 }]}
       >
-        <ScrollView
-          contentContainerStyle={styles.scrollContainer}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
+        <Ionicons name="paper-plane-outline" size={16} color="#059669" />
+        <Text style={styles.outlineBtnText}>
+          {resendLeftSec > 0 ? `Resend OTP in ${resendLeftSec}s` : 'Send 6-Digit OTP'}
+        </Text>
+      </TouchableOpacity>
+
+      <View style={styles.pillInputWrap}>
+        <Ionicons name="key-outline" size={20} color="#065f46" style={styles.leftIcon} />
+        <TextInput
+          style={[styles.pillInput, styles.otpInput]}
+          placeholder="Enter 6-Digit OTP"
+          placeholderTextColor="#94a3b8"
+          value={otp}
+          onChangeText={setOtp}
+          keyboardType="number-pad"
+          maxLength={6}
+        />
+      </View>
+
+      {!!message && (
+        <View style={isError ? styles.errorBox : styles.successBox}>
+          <Ionicons
+            name={isError ? 'alert-circle' : 'checkmark-circle'}
+            size={18}
+            color={isError ? '#b91c1c' : '#15803d'}
+          />
+          <Text style={isError ? styles.errorText : styles.successText}>{message}</Text>
+        </View>
+      )}
+
+      <TouchableOpacity onPress={handleVerifyLogin} disabled={busy} activeOpacity={0.88}>
+        <LinearGradient
+          colors={['#059669', '#065f46']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={styles.submitBtn}
         >
-          <View style={styles.centerWrapper}>
-            <View style={styles.card}>
-              <View style={styles.cardHeader}>
-                <View style={styles.cardHeaderLeft}>
-                  <View style={styles.brandBadge}>
-                    <Text style={styles.brandBadgeEmoji}>⚡</Text>
-                    <Text style={styles.brandBadgeText}>ADMIN OTP LOGIN</Text>
-                  </View>
-                  <Text style={styles.title}>Login with OTP</Text>
-                  <Text style={styles.subtitle}>Quick passwordless sign-in to Admin Console</Text>
-                </View>
-              </View>
-
-              <View style={styles.form}>
-                <View style={styles.formGroup}>
-                  <Text style={styles.label}>Admin Email Address</Text>
-                  <View style={styles.inputWrapper}>
-                    <Text style={styles.inputIcon}>✉️</Text>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="Enter registered admin email"
-                      placeholderTextColor="#94a3b8"
-                      value={email}
-                      onChangeText={setEmail}
-                      autoCapitalize="none"
-                      keyboardType="email-address"
-                    />
-                  </View>
-                </View>
-
-                <TouchableOpacity
-                  onPress={handleSendOtp}
-                  disabled={busy || resendLeftSec > 0}
-                  activeOpacity={0.8}
-                  style={[styles.otpBtn, (busy || resendLeftSec > 0) && { opacity: 0.6 }]}
-                >
-                  <Text style={styles.otpBtnText}>
-                    {resendLeftSec > 0 ? `Resend OTP in ${resendLeftSec}s` : 'Send 6-Digit OTP'}
-                  </Text>
-                </TouchableOpacity>
-
-                <View style={styles.formGroup}>
-                  <Text style={styles.label}>Enter OTP Code</Text>
-                  <View style={styles.inputWrapper}>
-                    <Text style={styles.inputIcon}>🔑</Text>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="Enter 6-digit OTP"
-                      placeholderTextColor="#94a3b8"
-                      value={otp}
-                      onChangeText={setOtp}
-                      keyboardType="number-pad"
-                      maxLength={6}
-                    />
-                  </View>
-                </View>
-
-                {!!message && (
-                  <View style={[styles.msgBox, isError ? styles.msgError : styles.msgSuccess]}>
-                    <Text style={[styles.msgText, isError ? styles.msgTextError : styles.msgTextSuccess]}>
-                      {message}
-                    </Text>
-                  </View>
-                )}
-
-                <TouchableOpacity
-                  onPress={handleVerifyLogin}
-                  disabled={busy}
-                  activeOpacity={0.85}
-                  style={styles.submitBtnWrapper}
-                >
-                  <LinearGradient
-                    colors={['#10b981', '#2563eb']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 0 }}
-                    style={styles.submitBtn}
-                  >
-                    {busy ? (
-                      <ActivityIndicator color="#ffffff" size="small" />
-                    ) : (
-                      <Text style={styles.submitBtnText}>Verify & Open Admin Console ➔</Text>
-                    )}
-                  </LinearGradient>
-                </TouchableOpacity>
-
-                <TouchableOpacity onPress={() => router.replace('/login')} style={{ alignItems: 'center', marginTop: 6 }}>
-                  <Text style={styles.backLink}>← Back to Password Login</Text>
-                </TouchableOpacity>
-              </View>
+          {busy ? (
+            <ActivityIndicator color="#ffffff" size="small" />
+          ) : (
+            <View style={styles.busyRow}>
+              <Ionicons name="log-in-outline" size={20} color="#ffffff" />
+              <Text style={styles.submitBtnText}>Verify & Open Console</Text>
             </View>
-          </View>
-          <PublicFooter />
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+          )}
+        </LinearGradient>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        onPress={() => router.replace('/login')}
+        style={styles.backLinkBtn}
+        activeOpacity={0.75}
+      >
+        <Ionicons name="arrow-back" size={15} color="#059669" />
+        <Text style={styles.backLinkText}>Back to Password Login</Text>
+      </TouchableOpacity>
+    </AdminAuthShell>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#f8fafc' },
-  scrollContainer: { flexGrow: 1, justifyContent: 'space-between', padding: 16, paddingBottom: 24 },
-  centerWrapper: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 12 },
-  card: {
-    width: '100%',
-    maxWidth: 440,
-    backgroundColor: '#ffffff',
-    borderRadius: 24,
-    padding: 22,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.08,
-    shadowRadius: 20,
-    elevation: 4,
-    gap: 18,
-  },
-  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  cardHeaderLeft: { flex: 1, gap: 4 },
-  brandBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    backgroundColor: '#ecfdf5',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-    gap: 4,
-    marginBottom: 4,
-  },
-  brandBadgeEmoji: { fontSize: 12 },
-  brandBadgeText: { fontSize: 10.5, fontWeight: '900', color: '#047857', letterSpacing: 0.5 },
-  title: { fontSize: 24, fontWeight: '900', color: '#0f172a' },
-  subtitle: { fontSize: 13, color: '#64748b' },
-  form: { gap: 14 },
-  formGroup: { gap: 6 },
-  label: { fontSize: 13, fontWeight: '700', color: '#334155' },
-  inputWrapper: {
+  pillInputWrap: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#f8fafc',
     borderWidth: 1.5,
     borderColor: '#e2e8f0',
-    borderRadius: 14,
-    paddingHorizontal: 12,
+    borderRadius: 28,
+    height: 52,
+    paddingHorizontal: 16,
   },
-  inputIcon: { fontSize: 16, marginRight: 8 },
-  input: { flex: 1, paddingVertical: 12, fontSize: 14.5, color: '#0f172a' },
-  otpBtn: {
-    backgroundColor: '#eff6ff',
-    borderWidth: 1,
-    borderColor: '#bfdbfe',
-    paddingVertical: 11,
-    borderRadius: 12,
+  leftIcon: {
+    marginRight: 10,
+  },
+  pillInput: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#0f172a',
+    height: '100%',
+  },
+  otpInput: {
+    letterSpacing: 3,
+    fontWeight: '800',
+  },
+  outlineBtn: {
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    height: 46,
+    borderRadius: 24,
+    borderWidth: 1.5,
+    borderColor: '#10b981',
+    backgroundColor: '#f0fdf4',
   },
-  otpBtnText: { fontSize: 13.5, fontWeight: '800', color: '#1d4ed8' },
-  msgBox: { borderRadius: 12, padding: 10, borderWidth: 1 },
-  msgError: { backgroundColor: '#fef2f2', borderColor: '#fecaca' },
-  msgSuccess: { backgroundColor: '#f0fdf4', borderColor: '#bbf7d0' },
-  msgText: { fontSize: 13, fontWeight: '600' },
-  msgTextError: { color: '#b91c1c' },
-  msgTextSuccess: { color: '#15803d' },
-  submitBtnWrapper: { borderRadius: 14, overflow: 'hidden', marginTop: 4 },
-  submitBtn: { paddingVertical: 15, alignItems: 'center', justifyContent: 'center' },
-  submitBtnText: { color: '#ffffff', fontSize: 15, fontWeight: '800' },
-  backLink: { fontSize: 13, fontWeight: '700', color: '#2563eb' },
+  outlineBtnText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#059669',
+  },
+  errorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#fef2f2',
+    borderWidth: 1,
+    borderColor: '#fecaca',
+    borderRadius: 14,
+    padding: 10,
+  },
+  successBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#f0fdf4',
+    borderWidth: 1,
+    borderColor: '#bbf7d0',
+    borderRadius: 14,
+    padding: 10,
+  },
+  errorText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#b91c1c',
+  },
+  successText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#15803d',
+  },
+  submitBtn: {
+    height: 52,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#065f46',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+    elevation: 4,
+  },
+  busyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  submitBtnText: {
+    fontSize: 15.5,
+    fontWeight: '800',
+    color: '#ffffff',
+  },
+  backLinkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 4,
+  },
+  backLinkText: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#059669',
+  },
 });
