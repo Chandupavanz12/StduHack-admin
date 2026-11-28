@@ -37,6 +37,7 @@ const StatCard = memo(({ icon, label, value, color, onPress }) => {
     </TouchableOpacity>
   );
 });
+StatCard.displayName = 'StatCard';
 
 const ManageCard = memo(({ item, onPress }) => {
   return (
@@ -52,6 +53,7 @@ const ManageCard = memo(({ item, onPress }) => {
     </TouchableOpacity>
   );
 });
+ManageCard.displayName = 'ManageCard';
 
 export default function AdminDashboardScreen() {
   const { token, user, logout } = useAuth();
