@@ -1,9 +1,9 @@
-import { SafeAreaView } from 'react-native-safe-area-context';
-import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, ActivityIndicator, Alert, Modal } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useAuth } from '../contexts/AuthContext.jsx';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch } from '../api/client.js';
+import { useAuth } from '../contexts/AuthContext.jsx';
 
 export default function AdminTestsScreen() {
   const { token } = useAuth();
@@ -11,7 +11,7 @@ export default function AdminTestsScreen() {
   const [tests, setTests] = useState([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
-  
+
   const [editingTest, setEditingTest] = useState(null);
   const [editForm, setEditForm] = useState({ title: '', isActive: true, questionCount: 0, perQuestionSeconds: 60, marksCorrect: 1 });
   const [saving, setSaving] = useState(false);
@@ -35,15 +35,30 @@ export default function AdminTestsScreen() {
   const deleteTest = (id) => {
     Alert.alert('Delete Test', 'Delete this test?', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: async () => {
-        try {
-          await apiFetch(`/api/admin/tests/${id}`, { token, method: 'DELETE' });
-          load();
-        } catch (err) {
-          Alert.alert('Error', err?.message || 'Failed to delete test');
+      {
+        text: 'Delete', style: 'destructive', onPress: async () => {
+          try {
+            await apiFetch(`/api/admin/tests/${id}`, { token, method: 'DELETE' });
+            load();
+          } catch (err) {
+            Alert.alert('Error', err?.message || 'Failed to delete test');
+          }
         }
-      }}
+      }
     ]);
+  };
+
+  const toggleTestActive = async (t) => {
+    try {
+      await apiFetch(`/api/admin/tests/${t.id}`, {
+        token,
+        method: 'PUT',
+        body: { isActive: !t.isActive },
+      });
+      load();
+    } catch (err) {
+      Alert.alert('Error', err?.message || 'Failed to update status');
+    }
   };
 
   const handleEditClick = (t) => {
@@ -78,7 +93,7 @@ export default function AdminTestsScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.container}>
-        
+
         <View style={styles.card}>
           <View style={styles.cardHeader}>
             <Text style={styles.cardTitle}>Tests</Text>
@@ -106,11 +121,14 @@ export default function AdminTestsScreen() {
                       <Text style={styles.testMeta}>Questions: {t.questionCount} • {t.perQuestionSeconds}s • +{t.marksCorrect}</Text>
                     </View>
                     <View style={styles.testActions}>
-                      <View style={[styles.badge, t.isActive ? styles.badgeSuccess : styles.badgeInactive]}>
+                      <TouchableOpacity
+                        onPress={() => toggleTestActive(t)}
+                        style={[styles.badge, t.isActive ? styles.badgeSuccess : styles.badgeInactive]}
+                      >
                         <Text style={[styles.badgeText, t.isActive ? styles.badgeSuccessText : styles.badgeInactiveText]}>
-                          {t.isActive ? 'active' : 'inactive'}
+                          {t.isActive ? 'active • Tap to Inactive' : 'inactive • Tap to Active'}
                         </Text>
-                      </View>
+                      </TouchableOpacity>
                       <View style={styles.btnRow}>
                         <TouchableOpacity style={styles.btnAction} onPress={() => handleEditClick(t)}>
                           <Text style={styles.btnActionText}>Edit Details</Text>
@@ -140,15 +158,15 @@ export default function AdminTestsScreen() {
           <View style={styles.modalOverlay}>
             <View style={styles.modalContent}>
               <Text style={styles.modalTitle}>Edit Test Details</Text>
-              
+
               <Text style={styles.label}>Title</Text>
-              <TextInput style={styles.input} value={editForm.title} onChangeText={(v) => setEditForm({...editForm, title: v})} />
+              <TextInput style={styles.input} value={editForm.title} onChangeText={(v) => setEditForm({ ...editForm, title: v })} />
 
               <View style={styles.switchRow}>
                 <Text style={styles.label}>Active</Text>
                 <TouchableOpacity
                   style={[styles.checkbox, editForm.isActive && styles.checkboxActive]}
-                  onPress={() => setEditForm({...editForm, isActive: !editForm.isActive})}
+                  onPress={() => setEditForm({ ...editForm, isActive: !editForm.isActive })}
                 >
                   {editForm.isActive && <Text style={styles.checkboxTick}>✓</Text>}
                 </TouchableOpacity>
@@ -157,16 +175,16 @@ export default function AdminTestsScreen() {
               <View style={styles.grid2}>
                 <View style={styles.gridItem}>
                   <Text style={styles.label}>Question Count</Text>
-                  <TextInput style={styles.input} value={String(editForm.questionCount)} onChangeText={(v) => setEditForm({...editForm, questionCount: parseInt(v)||0})} keyboardType="numeric" />
+                  <TextInput style={styles.input} value={String(editForm.questionCount)} onChangeText={(v) => setEditForm({ ...editForm, questionCount: parseInt(v) || 0 })} keyboardType="numeric" />
                 </View>
                 <View style={styles.gridItem}>
                   <Text style={styles.label}>Seconds / Qstn</Text>
-                  <TextInput style={styles.input} value={String(editForm.perQuestionSeconds)} onChangeText={(v) => setEditForm({...editForm, perQuestionSeconds: parseInt(v)||0})} keyboardType="numeric" />
+                  <TextInput style={styles.input} value={String(editForm.perQuestionSeconds)} onChangeText={(v) => setEditForm({ ...editForm, perQuestionSeconds: parseInt(v) || 0 })} keyboardType="numeric" />
                 </View>
               </View>
 
               <Text style={styles.label}>Marks for Correct (+)</Text>
-              <TextInput style={styles.input} value={String(editForm.marksCorrect)} onChangeText={(v) => setEditForm({...editForm, marksCorrect: parseFloat(v)||0})} keyboardType="numeric" />
+              <TextInput style={styles.input} value={String(editForm.marksCorrect)} onChangeText={(v) => setEditForm({ ...editForm, marksCorrect: parseFloat(v) || 0 })} keyboardType="numeric" />
 
               <View style={styles.modalActions}>
                 <TouchableOpacity style={styles.btnGhost} onPress={() => setEditingTest(null)} disabled={saving}>

@@ -21,6 +21,29 @@ export default function AdminMaterialsScreen() {
   const [accessType, setAccessType] = useState('free');
   const [uploadProgress, setUploadProgress] = useState(0);
   const [isUploading, setIsUploading] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  const toggleMaterialStatus = async (item) => {
+    const nextStatus = String(item.status || 'active').toLowerCase() === 'inactive' ? 'active' : 'inactive';
+    try {
+      if (selectedExam === 'agri') {
+        await apiFetch(`/api/admin/materials/${item.id}`, {
+          token,
+          method: 'PUT',
+          body: { status: nextStatus },
+        });
+      } else {
+        await apiFetch(`/api/admin/exam/materials/${item.id}?exam=${selectedExam}`, {
+          token,
+          method: 'PUT',
+          body: { exam: selectedExam, status: nextStatus },
+        });
+      }
+      setRefreshTick((t) => t + 1);
+    } catch (err) {
+      Alert.alert('Error', err?.message || 'Failed to update material status');
+    }
+  };
 
   const handleUpload = async () => {
     try {
@@ -159,12 +182,32 @@ export default function AdminMaterialsScreen() {
         </View>
 
         <AdminCRUDPage
-          key={selectedExam}
+          key={`${selectedExam}-${refreshTick}`}
           title={`Materials (${selectedExam.toUpperCase()})`}
           apiEndpoint="materials"
           endpointPath={selectedExam === 'agri' ? 'materials' : `exam/materials?exam=${selectedExam}`}
           deleteEndpointPath={selectedExam === 'agri' ? 'materials' : `exam/materials`}
           fields={fields}
+          renderItemActions={(item) => {
+            const isInactive = String(item.status || 'active').toLowerCase() === 'inactive';
+            return (
+              <TouchableOpacity
+                onPress={() => toggleMaterialStatus(item)}
+                style={{
+                  backgroundColor: isInactive ? '#fef2f2' : '#ecfdf5',
+                  borderWidth: 1,
+                  borderColor: isInactive ? '#fecaca' : '#a7f3d0',
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: 8,
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '700', color: isInactive ? '#b91c1c' : '#059669' }}>
+                  {isInactive ? 'Inactive (Activate)' : 'Active (Deactivate)'}
+                </Text>
+              </TouchableOpacity>
+            );
+          }}
           initialForm={{
             title: '',
             pdf_url: pdfUrl || '',

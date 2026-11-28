@@ -50,6 +50,13 @@ export default function AdminSettingsScreen() {
     handleChange('subscriptionsDisabled', next);
   };
 
+  const toggleExamDisabled = (examKey) => {
+    const current = Array.isArray(settings.disabledExams) ? settings.disabledExams : [];
+    const exists = current.includes(examKey);
+    const next = exists ? current.filter((x) => x !== examKey) : [...current, examKey];
+    handleChange('disabledExams', next);
+  };
+
   const fields = [
     { key: 'videosEnabled', label: 'Videos' },
     { key: 'testsEnabled', label: 'Tests' },
@@ -64,6 +71,13 @@ export default function AdminSettingsScreen() {
     { key: 'kcet', label: 'Disable KCET Subscription' },
     { key: 'neet', label: 'Disable NEET Subscription' },
     { key: 'agri', label: 'Disable Agri Practical Subscription' },
+  ];
+
+  const examTargets = [
+    { key: 'puc', label: 'Inactive PUC Exam' },
+    { key: 'kcet', label: 'Inactive KCET Exam' },
+    { key: 'neet', label: 'Inactive NEET Exam' },
+    { key: 'agri', label: 'Inactive Agri Practical Exam' },
   ];
 
   return (
@@ -111,6 +125,29 @@ export default function AdminSettingsScreen() {
                         <TouchableOpacity
                           style={[styles.checkbox, checked && { backgroundColor: '#dc2626', borderColor: '#dc2626' }]}
                           onPress={() => toggleSubscriptionDisabled(item.key)}
+                        >
+                          {checked && <Text style={styles.checkboxTick}>✓</Text>}
+                        </TouchableOpacity>
+                      </View>
+                    );
+                  })}
+                </View>
+
+                <View style={{ borderTopWidth: 1, borderTopColor: '#e2e8f0', paddingTop: 14, marginTop: 4, gap: 12 }}>
+                  <Text style={{ fontSize: 15, fontWeight: '800', color: '#0f172a' }}>
+                    Inactive Exams (Hide from Student App)
+                  </Text>
+                  <Text style={{ fontSize: 12, color: '#64748b' }}>
+                    Checked exams will be hidden from the Student home page and exam selectors until re-activated.
+                  </Text>
+                  {examTargets.map((item) => {
+                    const checked = Array.isArray(settings.disabledExams) && settings.disabledExams.includes(item.key);
+                    return (
+                      <View key={item.key} style={styles.switchRow}>
+                        <Text style={styles.label}>{item.label}</Text>
+                        <TouchableOpacity
+                          style={[styles.checkbox, checked && { backgroundColor: '#dc2626', borderColor: '#dc2626' }]}
+                          onPress={() => toggleExamDisabled(item.key)}
                         >
                           {checked && <Text style={styles.checkboxTick}>✓</Text>}
                         </TouchableOpacity>

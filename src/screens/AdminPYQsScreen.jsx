@@ -21,6 +21,29 @@ export default function AdminPYQsScreen() {
   const [solutionUrl, setSolutionUrl] = useState('');
   const [accessType, setAccessType] = useState('paid');
   const [uploadState, setUploadState] = useState({ type: null, progress: 0 });
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  const togglePyqStatus = async (item) => {
+    const nextStatus = String(item.status || 'active').toLowerCase() === 'inactive' ? 'active' : 'inactive';
+    try {
+      if (selectedExam === 'agri') {
+        await apiFetch(`/api/admin/pyqs/${item.id}`, {
+          token,
+          method: 'PUT',
+          body: { status: nextStatus },
+        });
+      } else {
+        await apiFetch(`/api/admin/exam/pyqs/${item.id}?exam=${selectedExam}`, {
+          token,
+          method: 'PUT',
+          body: { exam: selectedExam, status: nextStatus },
+        });
+      }
+      setRefreshTick((t) => t + 1);
+    } catch (err) {
+      Alert.alert('Error', err?.message || 'Failed to update PYQ status');
+    }
+  };
 
   const handleUpload = async (type) => {
     try {
@@ -169,12 +192,32 @@ export default function AdminPYQsScreen() {
         </View>
 
         <AdminCRUDPage
-          key={selectedExam}
+          key={`${selectedExam}-${refreshTick}`}
           title={`PYQs (${selectedExam.toUpperCase()})`}
           apiEndpoint="pyqs"
           endpointPath={isAgri ? 'pyqs' : `exam/pyqs?exam=${selectedExam}`}
           deleteEndpointPath={isAgri ? 'pyqs' : `exam/pyqs`}
           fields={fields}
+          renderItemActions={(item) => {
+            const isInactive = String(item.status || 'active').toLowerCase() === 'inactive';
+            return (
+              <TouchableOpacity
+                onPress={() => togglePyqStatus(item)}
+                style={{
+                  backgroundColor: isInactive ? '#fef2f2' : '#ecfdf5',
+                  borderWidth: 1,
+                  borderColor: isInactive ? '#fecaca' : '#a7f3d0',
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: 8,
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '700', color: isInactive ? '#b91c1c' : '#059669' }}>
+                  {isInactive ? 'Inactive (Activate)' : 'Active (Deactivate)'}
+                </Text>
+              </TouchableOpacity>
+            );
+          }}
           initialForm={{
             centre_name: isAgri ? 'General' : '',
             year: '2025',
