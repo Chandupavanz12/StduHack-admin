@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useRootNavigationState, useRouter } from 'expo-router';
 import React, { useEffect } from 'react';
 import { ActivityIndicator, Platform, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -7,9 +7,10 @@ import { useAuth } from '../src/contexts/AuthContext.jsx';
 export default function AdminIndexPage() {
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
+  const rootNavigationState = useRootNavigationState();
 
   useEffect(() => {
-    if (authLoading) return;
+    if (authLoading || !rootNavigationState?.key) return;
     if ((user as any)?.role === 'admin') {
       router.replace('/admin/dashboard');
     } else if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -17,7 +18,7 @@ export default function AdminIndexPage() {
     } else {
       router.replace('/login');
     }
-  }, [user, authLoading]);
+  }, [user, authLoading, rootNavigationState?.key, router]);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: '#f8fafc' }}>

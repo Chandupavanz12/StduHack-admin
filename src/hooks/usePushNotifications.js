@@ -19,9 +19,8 @@ function isExpoGoClient() {
 }
 
 function getNotificationsModule() {
-    // In Expo Go, remote push notifications are not supported (SDK 51+ / SDK 54).
-    // Loading expo-notifications in Expo Go triggers console.error/warnOfExpoGoPushUsage.
-    if (isExpoGoClient()) {
+    // Skip on web (Node SSR lacks localStorage) and in Expo Go (SDK 51+ / 54 unsupported).
+    if (Platform.OS === 'web' || isExpoGoClient()) {
         return null;
     }
     try {
