@@ -1,3 +1,4 @@
+import * as DocumentPicker from 'expo-document-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
@@ -117,11 +118,23 @@ export default function AdminBannersScreen() {
   const router = useRouter();
 
   const [banners, setBanners] = useState([]);
+  const [popupBanners, setPopupBanners] = useState([]);
+  const [bannerTab, setBannerTab] = useState('promo'); // 'promo' | 'popup'
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+
+  // Long Popup Ad Banner State
+  const [popupImageUrl, setPopupImageUrl] = useState('');
+  const [popupUploading, setPopupUploading] = useState(false);
+  const [popupCtaText, setPopupCtaText] = useState('');
+  const [popupRouteExam, setPopupRouteExam] = useState('all');
+  const [popupActionRoute, setPopupActionRoute] = useState('/student/dashboard');
+  const [popupExamDropdownOpen, setPopupExamDropdownOpen] = useState(false);
+  const [popupPageDropdownOpen, setPopupPageDropdownOpen] = useState(false);
+  const [popupSaving, setPopupSaving] = useState(false);
 
   // Form State
   const [selectedTemplate, setSelectedTemplate] = useState(BANNER_TEMPLATES[0]);
@@ -141,13 +154,105 @@ export default function AdminBannersScreen() {
     try {
       setLoading(true);
       setError('');
-      const res = await apiFetch('/api/admin/banners', { token });
+      const [res, popupRes] = await Promise.all([
+        apiFetch('/api/admin/banners', { token }),
+        apiFetch('/api/admin/popup-banners', { token }).catch(() => null),
+      ]);
       setBanners(Array.isArray(res?.banners) ? res.banners : []);
+      setPopupBanners(Array.isArray(popupRes?.popupBanners) ? popupRes.popupBanners : []);
     } catch (err) {
       setError(err?.message || 'Failed to load banners');
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleUploadPopupImage = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: 'image/*',
+        copyToCacheDirectory: true,
+      });
+      if (result.canceled || !result.assets?.length) return;
+      const file = result.assets[0];
+      setPopupUploading(true);
+      const formData = new FormData();
+      formData.append('file', {
+        uri: file.uri,
+        name: file.name || 'popup-banner.jpg',
+        type: file.mimeType || 'image/jpeg',
+      });
+      const res = await apiFetch('/api/admin/upload/specimen-image', {
+        token,
+        method: 'POST',
+        body: formData,
+      });
+      setPopupImageUrl(res?.url || '');
+      Alert.alert('Uploaded', 'Banner image uploaded successfully.');
+    } catch (err) {
+      Alert.alert('Upload Failed', err?.message || 'Could not upload image');
+    } finally {
+      setPopupUploading(false);
+    }
+  };
+
+  const handleCreatePopupBanner = async () => {
+    if (!popupImageUrl) {
+      Alert.alert('Validation Error', 'Please upload an image file for the popup banner.');
+      return;
+    }
+    try {
+      setPopupSaving(true);
+      await apiFetch('/api/admin/popup-banners', {
+        token,
+        method: 'POST',
+        body: {
+          image_url: popupImageUrl,
+          cta_text: popupCtaText.trim(),
+          action_route: popupCtaText.trim() ? popupActionRoute : '',
+          is_active: true,
+        },
+      });
+      setPopupImageUrl('');
+      setPopupCtaText('');
+      setMessage('Long Popup Ad Banner published!');
+      await loadBanners();
+    } catch (err) {
+      Alert.alert('Error', err?.message || 'Failed to publish popup banner');
+    } finally {
+      setPopupSaving(false);
+    }
+  };
+
+  const togglePopupActive = async (pb) => {
+    try {
+      await apiFetch(`/api/admin/popup-banners/${pb.id}`, {
+        token,
+        method: 'PUT',
+        body: { is_active: !pb.is_active },
+      });
+      await loadBanners();
+    } catch (err) {
+      Alert.alert('Error', err?.message || 'Failed to update status');
+    }
+  };
+
+  const handleDeletePopup = (id) => {
+    Alert.alert('Delete Popup Banner', 'Delete this popup ad banner?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await apiFetch(`/api/admin/popup-banners/${id}`, { token, method: 'DELETE' });
+            await loadBanners();
+          } catch (err) {
+            Alert.alert('Error', err?.message || 'Failed to delete');
+          }
+        },
+      },
+    ]);
   };
 
   useEffect(() => {
@@ -221,14 +326,215 @@ export default function AdminBannersScreen() {
             <Text style={styles.backBtnText}>← Back</Text>
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Banner Manager</Text>
+          {bannerTab === 'promo' ? (
+            <TouchableOpacity
+              style={styles.btnAdd}
+              onPress={() => setCreating(!creating)}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.btnAddText}>{creating ? 'Cancel' : '+ New Banner'}</Text>
+            </TouchableOpacity>
+          ) : (
+            <View style={{ width: 70 }} />
+          )}
+        </View>
+
+        {/* Banner Type Switcher */}
+        <View style={{ flexDirection: 'row', gap: 8 }}>
           <TouchableOpacity
-            style={styles.btnAdd}
-            onPress={() => setCreating(!creating)}
-            activeOpacity={0.8}
+            onPress={() => setBannerTab('promo')}
+            style={{
+              flex: 1,
+              paddingVertical: 10,
+              borderRadius: 12,
+              alignItems: 'center',
+              backgroundColor: bannerTab === 'promo' ? '#0f172a' : '#ffffff',
+              borderWidth: 1,
+              borderColor: bannerTab === 'promo' ? '#0f172a' : '#e2e8f0',
+            }}
           >
-            <Text style={styles.btnAddText}>{creating ? 'Cancel' : '+ New Banner'}</Text>
+            <Text style={{ fontSize: 13, fontWeight: '800', color: bannerTab === 'promo' ? '#fff' : '#475569' }}>
+              🎨 Promotional Banners
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => setBannerTab('popup')}
+            style={{
+              flex: 1,
+              paddingVertical: 10,
+              borderRadius: 12,
+              alignItems: 'center',
+              backgroundColor: bannerTab === 'popup' ? '#059669' : '#ffffff',
+              borderWidth: 1,
+              borderColor: bannerTab === 'popup' ? '#059669' : '#e2e8f0',
+            }}
+          >
+            <Text style={{ fontSize: 13, fontWeight: '800', color: bannerTab === 'popup' ? '#fff' : '#475569' }}>
+              📢 Long Popup Ad Banner
+            </Text>
           </TouchableOpacity>
         </View>
+
+        {bannerTab === 'popup' && (
+          <View style={{ gap: 14 }}>
+            <View style={styles.formCard}>
+              <Text style={styles.formCardTitle}>Upload Long Popup Ad Banner (5-Hr Interval)</Text>
+              <Text style={{ fontSize: 12, color: '#64748b' }}>
+                Upload an image file. Students see this exact image as a popup ad on Home every 5 hours. Only the optional CTA button navigates.
+              </Text>
+
+              <TouchableOpacity
+                onPress={handleUploadPopupImage}
+                disabled={popupUploading}
+                style={{
+                  backgroundColor: '#ecfdf5',
+                  borderWidth: 1.5,
+                  borderColor: '#10b981',
+                  borderRadius: 12,
+                  paddingVertical: 14,
+                  alignItems: 'center',
+                }}
+              >
+                <Text style={{ color: '#059669', fontWeight: '800', fontSize: 14 }}>
+                  {popupUploading ? 'Uploading Image...' : popupImageUrl ? '✓ Image Uploaded (Tap to Change)' : '🖼️ Upload Banner Image File'}
+                </Text>
+              </TouchableOpacity>
+
+              {!!popupImageUrl && (
+                <Image
+                  source={{ uri: popupImageUrl }}
+                  style={{ width: '100%', height: 260, borderRadius: 14, backgroundColor: '#f1f5f9' }}
+                  resizeMode="contain"
+                />
+              )}
+
+              <Text style={styles.fieldLabel}>CTA Button Text (Optional — e.g. Go Now, Explore Now)</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="Leave blank for no navigation button"
+                value={popupCtaText}
+                onChangeText={setPopupCtaText}
+              />
+
+              {!!popupCtaText.trim() && (
+                <>
+                  <Text style={styles.fieldLabel}>Select Dashboard Route (When CTA Button Clicked)</Text>
+                  <TouchableOpacity
+                    style={[styles.input, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}
+                    onPress={() => {
+                      setPopupExamDropdownOpen((v) => !v);
+                      setPopupPageDropdownOpen(false);
+                    }}
+                  >
+                    <Text style={{ color: '#0f172a', fontWeight: '600' }}>
+                      {ROUTE_EXAM_OPTIONS.find((e) => e.id === popupRouteExam)?.label || 'Select Exam'}
+                    </Text>
+                    <Text style={{ color: '#64748b' }}>{popupExamDropdownOpen ? '▲' : '▼'}</Text>
+                  </TouchableOpacity>
+                  {popupExamDropdownOpen && (
+                    <View style={{ backgroundColor: '#fff', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10 }}>
+                      {ROUTE_EXAM_OPTIONS.map((opt) => (
+                        <TouchableOpacity
+                          key={opt.id}
+                          style={{ padding: 12, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' }}
+                          onPress={() => {
+                            setPopupRouteExam(opt.id);
+                            setPopupActionRoute((ROUTES_BY_EXAM[opt.id] || [])[0]?.route || '/student/dashboard');
+                            setPopupExamDropdownOpen(false);
+                          }}
+                        >
+                          <Text style={{ fontWeight: popupRouteExam === opt.id ? '800' : '500', color: '#0f172a' }}>
+                            {opt.label}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  )}
+
+                  <TouchableOpacity
+                    style={[styles.input, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}
+                    onPress={() => {
+                      setPopupPageDropdownOpen((v) => !v);
+                      setPopupExamDropdownOpen(false);
+                    }}
+                  >
+                    <Text style={{ color: '#0f172a', fontWeight: '600' }}>
+                      {(ROUTES_BY_EXAM[popupRouteExam] || []).find((r) => r.route === popupActionRoute)?.label || popupActionRoute}
+                    </Text>
+                    <Text style={{ color: '#64748b' }}>{popupPageDropdownOpen ? '▲' : '▼'}</Text>
+                  </TouchableOpacity>
+                  {popupPageDropdownOpen && (
+                    <View style={{ backgroundColor: '#fff', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10 }}>
+                      {(ROUTES_BY_EXAM[popupRouteExam] || []).map((item) => (
+                        <TouchableOpacity
+                          key={item.route}
+                          style={{ padding: 12, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' }}
+                          onPress={() => {
+                            setPopupActionRoute(item.route);
+                            setPopupPageDropdownOpen(false);
+                          }}
+                        >
+                          <Text style={{ fontWeight: popupActionRoute === item.route ? '800' : '500', color: '#0f172a' }}>
+                            {item.label}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  )}
+                </>
+              )}
+
+              <TouchableOpacity
+                onPress={handleCreatePopupBanner}
+                disabled={popupSaving}
+                style={[styles.btnAdd, { paddingVertical: 14, alignItems: 'center', marginTop: 4 }]}
+              >
+                <Text style={[styles.btnAddText, { fontSize: 15 }]}>
+                  {popupSaving ? 'Publishing...' : 'Publish Popup Ad Banner'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.sectionTitle}>Uploaded Popup Ad Banners ({popupBanners.length})</Text>
+            {popupBanners.map((pb) => (
+              <View key={pb.id} style={styles.bannerItemCard}>
+                <Image
+                  source={{ uri: pb.image_url }}
+                  style={{ width: '100%', height: 220, borderRadius: 12, backgroundColor: '#f1f5f9' }}
+                  resizeMode="contain"
+                />
+                {!!pb.cta_text && (
+                  <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#0f172a', marginTop: 8 }}>
+                    Button: &quot;{pb.cta_text}&quot; → {pb.action_route}
+                  </Text>
+                )}
+                <View style={styles.cardActionsRow}>
+                  <TouchableOpacity
+                    onPress={() => togglePopupActive(pb)}
+                    style={{
+                      backgroundColor: pb.is_active ? '#ecfdf5' : '#fef2f2',
+                      paddingHorizontal: 12,
+                      paddingVertical: 6,
+                      borderRadius: 8,
+                      borderWidth: 1,
+                      borderColor: pb.is_active ? '#a7f3d0' : '#fecaca',
+                    }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: '800', color: pb.is_active ? '#059669' : '#dc2626' }}>
+                      {pb.is_active ? '● Active (Tap to Inactive)' : '● Inactive (Tap to Active)'}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={() => handleDeletePopup(pb.id)} style={styles.btnDelete}>
+                    <Text style={styles.btnDeleteText}>Delete</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ))}
+          </View>
+        )}
+
+        {bannerTab === 'promo' && (
+          <>
 
         {!!message && (
           <View style={styles.successBox}>
@@ -490,6 +796,8 @@ export default function AdminBannersScreen() {
               </View>
             </View>
           ))
+        )}
+          </>
         )}
       </ScrollView>
     </SafeAreaView>
