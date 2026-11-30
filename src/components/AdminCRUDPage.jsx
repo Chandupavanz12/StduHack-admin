@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { apiFetch } from '../api/client.js';
 import { useAuth } from '../contexts/AuthContext.jsx';
 
@@ -259,6 +259,16 @@ export default function AdminCRUDPage({
                     <View style={styles.itemRow}>
                       <View style={styles.itemInfo}>
                         <Text style={styles.itemTitle}>{item.title || item.name || item.id}</Text>
+                        {!!item.message && (
+                          <Text style={{ fontSize: 12.5, color: '#475569', marginTop: 4 }}>{item.message}</Text>
+                        )}
+                        {!!item.image_url && (
+                          <Image
+                            source={{ uri: item.image_url }}
+                            style={{ width: '100%', height: 180, borderRadius: 10, marginTop: 8, backgroundColor: '#f1f5f9' }}
+                            resizeMode="contain"
+                          />
+                        )}
                         {item.subject && <Text style={styles.itemSubject}>{item.subject}</Text>}
                         {item.status && (
                           <View style={styles.statusBadge}>

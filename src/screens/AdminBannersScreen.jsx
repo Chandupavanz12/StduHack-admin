@@ -237,6 +237,19 @@ export default function AdminBannersScreen() {
     }
   };
 
+  const handlePushPopup = async (pb) => {
+    try {
+      await apiFetch(`/api/admin/popup-banners/${pb.id}/push`, {
+        token,
+        method: 'POST',
+      });
+      Alert.alert('Pushed!', 'Banner pushed immediately! Every student will see it on Home right away without waiting 5 hours.');
+      await loadBanners();
+    } catch (err) {
+      Alert.alert('Error', err?.message || 'Failed to push banner');
+    }
+  };
+
   const handleDeletePopup = (id) => {
     Alert.alert('Delete Popup Banner', 'Delete this popup ad banner?', [
       { text: 'Cancel', style: 'cancel' },
@@ -508,7 +521,20 @@ export default function AdminBannersScreen() {
                     Button: &quot;{pb.cta_text}&quot; → {pb.action_route}
                   </Text>
                 )}
-                <View style={styles.cardActionsRow}>
+                <View style={[styles.cardActionsRow, { flexWrap: 'wrap', gap: 8 }]}>
+                  <TouchableOpacity
+                    onPress={() => handlePushPopup(pb)}
+                    style={{
+                      backgroundColor: '#2563eb',
+                      paddingHorizontal: 12,
+                      paddingVertical: 6,
+                      borderRadius: 8,
+                    }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: '800', color: '#ffffff' }}>
+                      🚀 Push Now
+                    </Text>
+                  </TouchableOpacity>
                   <TouchableOpacity
                     onPress={() => togglePopupActive(pb)}
                     style={{
