@@ -6,6 +6,39 @@ import { apiFetch, clearApiCache } from '../api/client.js';
 import { API_BASE_URL } from '../config/env.js';
 import { useAuth } from '../contexts/AuthContext.jsx';
 
+function DoubleBufferedLiveImage({ uri, style }) {
+  const [stableUri, setStableUri] = useState(uri || '');
+  const [nextUri, setNextUri] = useState(uri || '');
+
+  useEffect(() => {
+    if (uri && uri !== nextUri) {
+      setNextUri(uri);
+    }
+  }, [uri, nextUri]);
+
+  return (
+    <View style={[style, { position: 'relative', overflow: 'hidden', backgroundColor: '#0f172a' }]}>
+      {!!stableUri && (
+        <Image
+          source={{ uri: stableUri }}
+          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' }}
+          resizeMode="contain"
+          fadeDuration={0}
+        />
+      )}
+      {!!nextUri && nextUri !== stableUri && (
+        <Image
+          source={{ uri: nextUri }}
+          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%', opacity: 0.01 }}
+          resizeMode="contain"
+          fadeDuration={0}
+          onLoadEnd={() => setStableUri(nextUri)}
+        />
+      )}
+    </View>
+  );
+}
+
 export default function AdminProctoringScreen() {
   const { token } = useAuth();
   const router = useRouter();
@@ -226,11 +259,9 @@ export default function AdminProctoringScreen() {
 
                 <View style={styles.videoFrameWrap}>
                   {!!activeSession.frameDataUri ? (
-                    <Image
-                      source={{ uri: activeSession.frameDataUri }}
+                    <DoubleBufferedLiveImage
+                      uri={activeSession.frameDataUri}
                       style={styles.liveImage}
-                      resizeMode="contain"
-                      fadeDuration={0}
                     />
                   ) : (
                     <View style={styles.videoPlaceholder}>
