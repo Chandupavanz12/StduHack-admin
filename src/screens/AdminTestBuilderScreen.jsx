@@ -9,17 +9,32 @@ function emptyQuestion() {
   return { imageUrl: '', questionText: '', options: ['', '', '', ''], correct: 0, uploading: false, error: '' };
 }
 
-function formatLocalDateTimeInput(d) {
+function format12hParts(d) {
   const dt = new Date(d);
   const pad = (n) => String(n).padStart(2, '0');
-  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+  const h24 = dt.getHours();
+  const ampm = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 || 12;
+  return {
+    text: `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())} ${pad(h12)}:${pad(dt.getMinutes())}`,
+    ampm,
+  };
 }
 
-function parseLocalDateTimeInput(str) {
+function parse12hParts(str, defaultAmPm = 'AM') {
   const clean = String(str || '').trim().replace('T', ' ');
-  const m = clean.match(/^(\d{4})-(\d{1,2})-(\d{1,2})\s+(\d{1,2}):(\d{1,2})$/);
+  const m = clean.match(/^(\d{4})-(\d{1,2})-(\d{1,2})\s+(\d{1,2}):(\d{1,2})(?:\s*(AM|PM))?$/i);
   if (!m) return null;
-  const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), 0, 0);
+  const year = Number(m[1]);
+  const month = Number(m[2]) - 1;
+  const day = Number(m[3]);
+  const h12 = Number(m[4]);
+  const min = Number(m[5]);
+  const ampm = (m[6] || defaultAmPm || 'AM').toUpperCase();
+  if (h12 < 1 || h12 > 12 || min < 0 || min > 59) return null;
+  let h24 = h12 % 12;
+  if (ampm === 'PM') h24 += 12;
+  const dt = new Date(year, month, day, h24, min, 0, 0);
   return Number.isNaN(dt.getTime()) ? null : dt;
 }
 
@@ -36,8 +51,10 @@ export default function AdminTestBuilderScreen() {
   const [subject, setSubject] = useState('Physics');
   const [accessType, setAccessType] = useState('free'); // 'free' | 'paid'
   const [testMode, setTestMode] = useState('practice'); // 'practice' | 'live_proctored'
-  const [startTimeInput, setStartTimeInput] = useState(() => formatLocalDateTimeInput(new Date()));
-  const [endTimeInput, setEndTimeInput] = useState(() => formatLocalDateTimeInput(new Date(Date.now() + 60 * 60 * 1000)));
+  const [startTimeInput, setStartTimeInput] = useState(() => format12hParts(new Date()).text);
+  const [startAmPm, setStartAmPm] = useState(() => format12hParts(new Date()).ampm);
+  const [endTimeInput, setEndTimeInput] = useState(() => format12hParts(new Date(Date.now() + 60 * 60 * 1000)).text);
+  const [endAmPm, setEndAmPm] = useState(() => format12hParts(new Date(Date.now() + 60 * 60 * 1000)).ampm);
   const [title, setTitle] = useState('');
   const [perQuestionSeconds, setPerQuestionSeconds] = useState('30');
   const [marksCorrect, setMarksCorrect] = useState('4');
@@ -54,8 +71,8 @@ export default function AdminTestBuilderScreen() {
     if (!Number.isFinite(Number(perQuestionSeconds)) || Number(perQuestionSeconds) <= 0) return false;
     if (!Number.isFinite(Number(marksCorrect)) || Number(marksCorrect) <= 0) return false;
     if (testMode === 'live_proctored') {
-      const st = parseLocalDateTimeInput(startTimeInput);
-      const et = parseLocalDateTimeInput(endTimeInput);
+      const st = parse12hParts(startTimeInput, startAmPm);
+      const et = parse12hParts(endTimeInput, endAmPm);
       if (!st || !et || et.getTime() <= st.getTime()) return false;
     }
     if (!questions.length) return false;
@@ -125,8 +142,8 @@ export default function AdminTestBuilderScreen() {
     }
     setSaving(true);
     try {
-      const parsedStart = testMode === 'live_proctored' ? parseLocalDateTimeInput(startTimeInput) : null;
-      const parsedEnd = testMode === 'live_proctored' ? parseLocalDateTimeInput(endTimeInput) : null;
+      const parsedStart = testMode === 'live_proctored' ? parse12hParts(startTimeInput, startAmPm) : null;
+      const parsedEnd = testMode === 'live_proctored' ? parse12hParts(endTimeInput, endAmPm) : null;
       if (isAgri) {
         // Agri Practical Test (MongoDB Atlas)
         const payload = {
@@ -308,26 +325,62 @@ export default function AdminTestBuilderScreen() {
                 <Text style={{ fontSize: 12, fontWeight: '700', color: '#991b1b' }}>
                   Live Proctored Assessment: Front camera required, 1 attempt only, auto-closes at End Time, scores hidden until announced.
                 </Text>
-                <Text style={{ fontSize: 12, fontWeight: '700', color: '#0f172a' }}>Start Time (YYYY-MM-DD HH:MM)</Text>
-                <TextInput
-                  style={styles.input}
-                  value={startTimeInput}
-                  onChangeText={setStartTimeInput}
-                  placeholder="2026-12-01 18:00"
-                />
-                <Text style={{ fontSize: 12, fontWeight: '700', color: '#0f172a' }}>End Time (YYYY-MM-DD HH:MM)</Text>
-                <TextInput
-                  style={styles.input}
-                  value={endTimeInput}
-                  onChangeText={setEndTimeInput}
-                  placeholder="2026-12-01 19:00"
-                />
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#0f172a' }}>Start Time (12-Hr: YYYY-MM-DD hh:mm)</Text>
+                <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                  <TextInput
+                    style={[styles.input, { flex: 1, marginBottom: 0 }]}
+                    value={startTimeInput}
+                    onChangeText={setStartTimeInput}
+                    placeholder="2026-12-01 06:00"
+                  />
+                  {['AM', 'PM'].map((p) => (
+                    <TouchableOpacity
+                      key={`start-${p}`}
+                      onPress={() => setStartAmPm(p)}
+                      style={{
+                        paddingHorizontal: 12,
+                        paddingVertical: 10,
+                        borderRadius: 8,
+                        backgroundColor: startAmPm === p ? '#0f172a' : '#e2e8f0',
+                      }}
+                    >
+                      <Text style={{ color: startAmPm === p ? '#fff' : '#334155', fontWeight: '800', fontSize: 12 }}>{p}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#0f172a' }}>End Time (12-Hr: YYYY-MM-DD hh:mm)</Text>
+                <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                  <TextInput
+                    style={[styles.input, { flex: 1, marginBottom: 0 }]}
+                    value={endTimeInput}
+                    onChangeText={setEndTimeInput}
+                    placeholder="2026-12-01 07:00"
+                  />
+                  {['AM', 'PM'].map((p) => (
+                    <TouchableOpacity
+                      key={`end-${p}`}
+                      onPress={() => setEndAmPm(p)}
+                      style={{
+                        paddingHorizontal: 12,
+                        paddingVertical: 10,
+                        borderRadius: 8,
+                        backgroundColor: endAmPm === p ? '#0f172a' : '#e2e8f0',
+                      }}
+                    >
+                      <Text style={{ color: endAmPm === p ? '#fff' : '#334155', fontWeight: '800', fontSize: 12 }}>{p}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
                 <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
                   <TouchableOpacity
                     onPress={() => {
                       const now = new Date();
-                      setStartTimeInput(formatLocalDateTimeInput(now));
-                      setEndTimeInput(formatLocalDateTimeInput(new Date(now.getTime() + 60 * 60 * 1000)));
+                      const s = format12hParts(now);
+                      const e = format12hParts(new Date(now.getTime() + 60 * 60 * 1000));
+                      setStartTimeInput(s.text);
+                      setStartAmPm(s.ampm);
+                      setEndTimeInput(e.text);
+                      setEndAmPm(e.ampm);
                     }}
                     style={{ backgroundColor: '#0f172a', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 }}
                   >
@@ -336,8 +389,12 @@ export default function AdminTestBuilderScreen() {
                   <TouchableOpacity
                     onPress={() => {
                       const now = new Date();
-                      setStartTimeInput(formatLocalDateTimeInput(new Date(now.getTime() + 5 * 60000)));
-                      setEndTimeInput(formatLocalDateTimeInput(new Date(now.getTime() + 65 * 60000)));
+                      const s = format12hParts(new Date(now.getTime() + 5 * 60000));
+                      const e = format12hParts(new Date(now.getTime() + 65 * 60000));
+                      setStartTimeInput(s.text);
+                      setStartAmPm(s.ampm);
+                      setEndTimeInput(e.text);
+                      setEndAmPm(e.ampm);
                     }}
                     style={{ backgroundColor: '#2563eb', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 }}
                   >

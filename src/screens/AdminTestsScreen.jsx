@@ -5,19 +5,39 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch } from '../api/client.js';
 import { useAuth } from '../contexts/AuthContext.jsx';
 
-function formatLocalDT(d) {
-  if (!d) return '';
+function format12hParts(d) {
+  if (!d) return { text: '', ampm: 'AM' };
   const dt = new Date(d);
-  if (Number.isNaN(dt.getTime())) return '';
+  if (Number.isNaN(dt.getTime())) return { text: '', ampm: 'AM' };
   const pad = (n) => String(n).padStart(2, '0');
-  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+  const h24 = dt.getHours();
+  const ampm = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 || 12;
+  return {
+    text: `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())} ${pad(h12)}:${pad(dt.getMinutes())}`,
+    ampm,
+  };
 }
 
-function parseLocalDT(str) {
+function format12hDisplay(d) {
+  const parts = format12hParts(d);
+  return parts.text ? `${parts.text} ${parts.ampm}` : '';
+}
+
+function parse12hParts(str, defaultAmPm = 'AM') {
   const clean = String(str || '').trim().replace('T', ' ');
-  const m = clean.match(/^(\d{4})-(\d{1,2})-(\d{1,2})\s+(\d{1,2}):(\d{1,2})$/);
+  const m = clean.match(/^(\d{4})-(\d{1,2})-(\d{1,2})\s+(\d{1,2}):(\d{1,2})(?:\s*(AM|PM))?$/i);
   if (!m) return null;
-  const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), 0, 0);
+  const year = Number(m[1]);
+  const month = Number(m[2]) - 1;
+  const day = Number(m[3]);
+  const h12 = Number(m[4]);
+  const min = Number(m[5]);
+  const ampm = (m[6] || defaultAmPm || 'AM').toUpperCase();
+  if (h12 < 1 || h12 > 12 || min < 0 || min > 59) return null;
+  let h24 = h12 % 12;
+  if (ampm === 'PM') h24 += 12;
+  const dt = new Date(year, month, day, h24, min, 0, 0);
   return Number.isNaN(dt.getTime()) ? null : dt;
 }
 
@@ -37,10 +57,15 @@ export default function AdminTestsScreen() {
     marksCorrect: 1,
     testMode: 'practice',
     startTimeStr: '',
+    startAmPm: 'AM',
     endTimeStr: '',
+    endAmPm: 'AM',
   });
   const [reEnableTarget, setReEnableTarget] = useState(null);
-  const [reEnableMins, setReEnableMins] = useState('60');
+  const [reEnableStartStr, setReEnableStartStr] = useState('');
+  const [reEnableStartAmPm, setReEnableStartAmPm] = useState('AM');
+  const [reEnableEndStr, setReEnableEndStr] = useState('');
+  const [reEnableEndAmPm, setReEnableEndAmPm] = useState('AM');
   const [saving, setSaving] = useState(false);
 
   const load = async () => {
@@ -75,7 +100,22 @@ export default function AdminTestsScreen() {
     ]);
   };
 
+  const openReEnableModal = (t) => {
+    const now = new Date();
+    const s = format12hParts(now);
+    const e = format12hParts(new Date(now.getTime() + 60 * 60 * 1000));
+    setReEnableTarget(t);
+    setReEnableStartStr(s.text);
+    setReEnableStartAmPm(s.ampm);
+    setReEnableEndStr(e.text);
+    setReEnableEndAmPm(e.ampm);
+  };
+
   const toggleTestActive = async (t) => {
+    if (!t.isActive && t.testMode === 'live_proctored') {
+      openReEnableModal(t);
+      return;
+    }
     try {
       const targetId = t.uniqueId || (t.exam && t.exam !== 'agri' ? `${t.exam}_${t.id}` : t.id);
       await apiFetch(`/api/admin/tests/${targetId}`, {
@@ -90,6 +130,8 @@ export default function AdminTestsScreen() {
   };
 
   const handleEditClick = (t) => {
+    const s = format12hParts(t.startTime || new Date());
+    const e = format12hParts(t.endTime || new Date(Date.now() + 60 * 60 * 1000));
     setEditingTest(t);
     setEditForm({
       title: t.title,
@@ -98,8 +140,10 @@ export default function AdminTestsScreen() {
       perQuestionSeconds: t.perQuestionSeconds,
       marksCorrect: t.marksCorrect,
       testMode: t.testMode || 'practice',
-      startTimeStr: formatLocalDT(t.startTime) || formatLocalDT(new Date()),
-      endTimeStr: formatLocalDT(t.endTime) || formatLocalDT(new Date(Date.now() + 60 * 60 * 1000)),
+      startTimeStr: s.text,
+      startAmPm: s.ampm,
+      endTimeStr: e.text,
+      endAmPm: e.ampm,
     });
   };
 
@@ -108,8 +152,13 @@ export default function AdminTestsScreen() {
     setSaving(true);
     try {
       const targetId = editingTest.uniqueId || (editingTest.exam && editingTest.exam !== 'agri' ? `${editingTest.exam}_${editingTest.id}` : editingTest.id);
-      const parsedStart = editForm.testMode === 'live_proctored' ? parseLocalDT(editForm.startTimeStr) : null;
-      const parsedEnd = editForm.testMode === 'live_proctored' ? parseLocalDT(editForm.endTimeStr) : null;
+      const parsedStart = editForm.testMode === 'live_proctored' ? parse12hParts(editForm.startTimeStr, editForm.startAmPm) : null;
+      const parsedEnd = editForm.testMode === 'live_proctored' ? parse12hParts(editForm.endTimeStr, editForm.endAmPm) : null;
+      if (editForm.testMode === 'live_proctored' && (!parsedStart || !parsedEnd || parsedEnd.getTime() <= parsedStart.getTime())) {
+        Alert.alert('Invalid Schedule', 'Please enter valid Start Time and End Time in 12-hour format (YYYY-MM-DD hh:mm AM/PM) with End Time after Start Time.');
+        setSaving(false);
+        return;
+      }
       await apiFetch(`/api/admin/tests/${targetId}`, {
         token,
         method: 'PUT',
@@ -135,9 +184,10 @@ export default function AdminTestsScreen() {
 
   const confirmReEnable = async () => {
     if (!reEnableTarget) return;
-    const mins = Number(reEnableMins);
-    if (!Number.isFinite(mins) || mins <= 0) {
-      Alert.alert('Invalid Duration', 'Please enter duration in minutes (e.g. 60).');
+    const parsedStart = parse12hParts(reEnableStartStr, reEnableStartAmPm);
+    const parsedEnd = parse12hParts(reEnableEndStr, reEnableEndAmPm);
+    if (!parsedStart || !parsedEnd || parsedEnd.getTime() <= parsedStart.getTime()) {
+      Alert.alert('Invalid Schedule', 'Please enter valid Start Time and End Time (YYYY-MM-DD hh:mm AM/PM) with End Time after Start Time.');
       return;
     }
     setSaving(true);
@@ -146,7 +196,11 @@ export default function AdminTestsScreen() {
       await apiFetch(`/api/admin/tests/${targetId}`, {
         token,
         method: 'PUT',
-        body: { reEnableMinutes: mins },
+        body: {
+          isActive: true,
+          startTime: parsedStart.toISOString(),
+          endTime: parsedEnd.toISOString(),
+        },
       });
       setReEnableTarget(null);
       load();
@@ -181,77 +235,82 @@ export default function AdminTestsScreen() {
               <Text style={styles.emptyText}>No tests found.</Text>
             ) : (
               <View style={styles.list}>
-                {tests.map((t) => (
-                  <View key={t.id} style={styles.testItem}>
-                    <View style={styles.testInfo}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 4 }}>
-                        <View
-                          style={{
-                            backgroundColor: t.testMode === 'live_proctored' ? '#fee2e2' : '#e0f2fe',
-                            paddingHorizontal: 8,
-                            paddingVertical: 3,
-                            borderRadius: 8,
-                          }}
-                        >
-                          <Text
+                {tests.map((t) => {
+                  const isEnded = t.testMode === 'live_proctored' && t.endTime && Date.now() > new Date(t.endTime).getTime();
+                  return (
+                    <View key={t.id} style={styles.testItem}>
+                      <View style={styles.testInfo}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 4 }}>
+                          <View
                             style={{
-                              fontSize: 10.5,
-                              fontWeight: '800',
-                              color: t.testMode === 'live_proctored' ? '#b91c1c' : '#0369a1',
+                              backgroundColor: t.testMode === 'live_proctored' ? '#fee2e2' : '#e0f2fe',
+                              paddingHorizontal: 8,
+                              paddingVertical: 3,
+                              borderRadius: 8,
                             }}
                           >
-                            {t.testMode === 'live_proctored' ? '📹 LIVE PROCTORED' : '📝 PRACTICE TEST'}
+                            <Text
+                              style={{
+                                fontSize: 10.5,
+                                fontWeight: '800',
+                                color: t.testMode === 'live_proctored' ? '#b91c1c' : '#0369a1',
+                              }}
+                            >
+                              {t.testMode === 'live_proctored' ? '📹 LIVE PROCTORED' : '📝 PRACTICE TEST'}
+                            </Text>
+                          </View>
+                          {isEnded && (
+                            <View style={{ backgroundColor: '#fef3c7', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, borderWidth: 1, borderColor: '#f59e0b' }}>
+                              <Text style={{ fontSize: 10.5, fontWeight: '900', color: '#b45309' }}>⏰ ENDED</Text>
+                            </View>
+                          )}
+                        </View>
+                        <Text style={styles.testTitle}>{t.displayTitle || t.title}</Text>
+                        <Text style={styles.testMeta}>Questions: {t.questionCount} • {t.perQuestionSeconds}s • +{t.marksCorrect}</Text>
+                        {t.testMode === 'live_proctored' && (t.startTime || t.endTime) && (
+                          <Text style={{ fontSize: 11, color: isEnded ? '#b45309' : '#991b1b', fontWeight: '600', marginTop: 3 }}>
+                            Window: {format12hDisplay(t.startTime)} → {format12hDisplay(t.endTime)}
                           </Text>
+                        )}
+                      </View>
+                      <View style={styles.testActions}>
+                        <TouchableOpacity
+                          onPress={() => toggleTestActive(t)}
+                          style={[styles.badge, t.isActive ? styles.badgeSuccess : styles.badgeInactive]}
+                        >
+                          <Text style={[styles.badgeText, t.isActive ? styles.badgeSuccessText : styles.badgeInactiveText]}>
+                            {t.isActive ? 'active • Tap to Inactive' : 'inactive • Tap to Active'}
+                          </Text>
+                        </TouchableOpacity>
+                        <View style={styles.btnRow}>
+                          {t.testMode === 'live_proctored' && (
+                            <TouchableOpacity
+                              style={[styles.btnAction, { backgroundColor: '#dcfce7' }]}
+                              onPress={() => openReEnableModal(t)}
+                            >
+                              <Text style={[styles.btnActionText, { color: '#047857' }]}>🔄 Re-enable</Text>
+                            </TouchableOpacity>
+                          )}
+                          <TouchableOpacity style={styles.btnAction} onPress={() => handleEditClick(t)}>
+                            <Text style={styles.btnActionText}>Edit Details</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={styles.btnActionBlue}
+                            onPress={() => router.push(`/admin/tests/${t.uniqueId || (t.exam && t.exam !== 'agri' ? `${t.exam}_${t.id}` : t.id)}/questions`)}
+                          >
+                            <Text style={styles.btnActionBlueText}>Edit Questions</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={styles.btnActionRed}
+                            onPress={() => deleteTest(t.uniqueId || (t.exam && t.exam !== 'agri' ? `${t.exam}_${t.id}` : t.id))}
+                          >
+                            <Text style={styles.btnActionRedText}>Delete</Text>
+                          </TouchableOpacity>
                         </View>
                       </View>
-                      <Text style={styles.testTitle}>{t.displayTitle || t.title}</Text>
-                      <Text style={styles.testMeta}>Questions: {t.questionCount} • {t.perQuestionSeconds}s • +{t.marksCorrect}</Text>
-                      {t.testMode === 'live_proctored' && (t.startTime || t.endTime) && (
-                        <Text style={{ fontSize: 11, color: '#991b1b', fontWeight: '600', marginTop: 3 }}>
-                          Window: {formatLocalDT(t.startTime)} → {formatLocalDT(t.endTime)}
-                        </Text>
-                      )}
                     </View>
-                    <View style={styles.testActions}>
-                      <TouchableOpacity
-                        onPress={() => toggleTestActive(t)}
-                        style={[styles.badge, t.isActive ? styles.badgeSuccess : styles.badgeInactive]}
-                      >
-                        <Text style={[styles.badgeText, t.isActive ? styles.badgeSuccessText : styles.badgeInactiveText]}>
-                          {t.isActive ? 'active • Tap to Inactive' : 'inactive • Tap to Active'}
-                        </Text>
-                      </TouchableOpacity>
-                      <View style={styles.btnRow}>
-                        {t.testMode === 'live_proctored' && (
-                          <TouchableOpacity
-                            style={[styles.btnAction, { backgroundColor: '#dcfce7' }]}
-                            onPress={() => {
-                              setReEnableTarget(t);
-                              setReEnableMins('60');
-                            }}
-                          >
-                            <Text style={[styles.btnActionText, { color: '#047857' }]}>🔄 Re-enable</Text>
-                          </TouchableOpacity>
-                        )}
-                        <TouchableOpacity style={styles.btnAction} onPress={() => handleEditClick(t)}>
-                          <Text style={styles.btnActionText}>Edit Details</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={styles.btnActionBlue}
-                          onPress={() => router.push(`/admin/tests/${t.uniqueId || (t.exam && t.exam !== 'agri' ? `${t.exam}_${t.id}` : t.id)}/questions`)}
-                        >
-                          <Text style={styles.btnActionBlueText}>Edit Questions</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={styles.btnActionRed}
-                          onPress={() => deleteTest(t.uniqueId || (t.exam && t.exam !== 'agri' ? `${t.exam}_${t.id}` : t.id))}
-                        >
-                          <Text style={styles.btnActionRedText}>Delete</Text>
-                        </TouchableOpacity>
-                      </View>
-                    </View>
-                  </View>
-                ))}
+                  );
+                })}
               </View>
             )}
           </View>
@@ -307,10 +366,42 @@ export default function AdminTestsScreen() {
 
               {editForm.testMode === 'live_proctored' && (
                 <>
-                  <Text style={styles.label}>Start Time (YYYY-MM-DD HH:MM)</Text>
-                  <TextInput style={styles.input} value={editForm.startTimeStr} onChangeText={(v) => setEditForm({ ...editForm, startTimeStr: v })} />
-                  <Text style={styles.label}>End Time (YYYY-MM-DD HH:MM)</Text>
-                  <TextInput style={styles.input} value={editForm.endTimeStr} onChangeText={(v) => setEditForm({ ...editForm, endTimeStr: v })} />
+                  <Text style={styles.label}>Start Time (12-Hr: YYYY-MM-DD hh:mm)</Text>
+                  <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                    <TextInput
+                      style={[styles.input, { flex: 1 }]}
+                      value={editForm.startTimeStr}
+                      onChangeText={(v) => setEditForm({ ...editForm, startTimeStr: v })}
+                      placeholder="2026-12-01 06:00"
+                    />
+                    {['AM', 'PM'].map((p) => (
+                      <TouchableOpacity
+                        key={`edit-s-${p}`}
+                        onPress={() => setEditForm({ ...editForm, startAmPm: p })}
+                        style={{ paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8, backgroundColor: editForm.startAmPm === p ? '#0f172a' : '#e2e8f0' }}
+                      >
+                        <Text style={{ color: editForm.startAmPm === p ? '#fff' : '#334155', fontWeight: '800', fontSize: 12 }}>{p}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  <Text style={styles.label}>End Time (12-Hr: YYYY-MM-DD hh:mm)</Text>
+                  <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                    <TextInput
+                      style={[styles.input, { flex: 1 }]}
+                      value={editForm.endTimeStr}
+                      onChangeText={(v) => setEditForm({ ...editForm, endTimeStr: v })}
+                      placeholder="2026-12-01 07:00"
+                    />
+                    {['AM', 'PM'].map((p) => (
+                      <TouchableOpacity
+                        key={`edit-e-${p}`}
+                        onPress={() => setEditForm({ ...editForm, endAmPm: p })}
+                        style={{ paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8, backgroundColor: editForm.endAmPm === p ? '#0f172a' : '#e2e8f0' }}
+                      >
+                        <Text style={{ color: editForm.endAmPm === p ? '#fff' : '#334155', fontWeight: '800', fontSize: 12 }}>{p}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
                 </>
               )}
 
@@ -329,18 +420,76 @@ export default function AdminTestsScreen() {
         <Modal visible={!!reEnableTarget} transparent animationType="fade">
           <View style={styles.modalOverlay}>
             <View style={styles.modalContent}>
-              <Text style={styles.modalTitle}>Re-enable Live Test</Text>
+              <Text style={styles.modalTitle}>Enable / Re-enable Live Test</Text>
               <Text style={{ fontSize: 12.5, color: '#475569' }}>
-                Set how many minutes from now &quot;{reEnableTarget?.title}&quot; should stay open:
+                Set the Start Time &amp; End Time (12-hour format) for &quot;{reEnableTarget?.title}&quot;:
               </Text>
-              <Text style={styles.label}>Duration (Minutes)</Text>
-              <TextInput
-                style={styles.input}
-                value={reEnableMins}
-                onChangeText={setReEnableMins}
-                keyboardType="numeric"
-                placeholder="60"
-              />
+              <Text style={styles.label}>Start Time (YYYY-MM-DD hh:mm)</Text>
+              <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                <TextInput
+                  style={[styles.input, { flex: 1 }]}
+                  value={reEnableStartStr}
+                  onChangeText={setReEnableStartStr}
+                  placeholder="2026-12-01 06:00"
+                />
+                {['AM', 'PM'].map((p) => (
+                  <TouchableOpacity
+                    key={`re-s-${p}`}
+                    onPress={() => setReEnableStartAmPm(p)}
+                    style={{ paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8, backgroundColor: reEnableStartAmPm === p ? '#0f172a' : '#e2e8f0' }}
+                  >
+                    <Text style={{ color: reEnableStartAmPm === p ? '#fff' : '#334155', fontWeight: '800', fontSize: 12 }}>{p}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <Text style={styles.label}>End Time (YYYY-MM-DD hh:mm)</Text>
+              <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                <TextInput
+                  style={[styles.input, { flex: 1 }]}
+                  value={reEnableEndStr}
+                  onChangeText={setReEnableEndStr}
+                  placeholder="2026-12-01 07:00"
+                />
+                {['AM', 'PM'].map((p) => (
+                  <TouchableOpacity
+                    key={`re-e-${p}`}
+                    onPress={() => setReEnableEndAmPm(p)}
+                    style={{ paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8, backgroundColor: reEnableEndAmPm === p ? '#0f172a' : '#e2e8f0' }}
+                  >
+                    <Text style={{ color: reEnableEndAmPm === p ? '#fff' : '#334155', fontWeight: '800', fontSize: 12 }}>{p}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+                <TouchableOpacity
+                  onPress={() => {
+                    const now = new Date();
+                    const s = format12hParts(now);
+                    const e = format12hParts(new Date(now.getTime() + 60 * 60 * 1000));
+                    setReEnableStartStr(s.text);
+                    setReEnableStartAmPm(s.ampm);
+                    setReEnableEndStr(e.text);
+                    setReEnableEndAmPm(e.ampm);
+                  }}
+                  style={{ backgroundColor: '#0f172a', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 }}
+                >
+                  <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>Now → +1 Hr</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => {
+                    const now = new Date();
+                    const s = format12hParts(new Date(now.getTime() + 5 * 60000));
+                    const e = format12hParts(new Date(now.getTime() + 65 * 60000));
+                    setReEnableStartStr(s.text);
+                    setReEnableStartAmPm(s.ampm);
+                    setReEnableEndStr(e.text);
+                    setReEnableEndAmPm(e.ampm);
+                  }}
+                  style={{ backgroundColor: '#2563eb', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 }}
+                >
+                  <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>+5 Min → +1 Hr</Text>
+                </TouchableOpacity>
+              </View>
               <View style={styles.modalActions}>
                 <TouchableOpacity style={styles.btnGhost} onPress={() => setReEnableTarget(null)} disabled={saving}>
                   <Text style={styles.btnGhostText}>Cancel</Text>
