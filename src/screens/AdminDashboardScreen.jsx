@@ -7,6 +7,7 @@ import { apiFetch } from '../api/client.js';
 import { useAuth } from '../contexts/AuthContext.jsx';
 
 const MANAGE_LINKS = [
+  { to: '/admin/proctoring', icon: '📹', label: 'Live Proctoring', desc: 'Monitor Active Test Cameras' },
   { to: '/admin/students', icon: '👥', label: 'Students', desc: 'Accounts & Subscription' },
   { to: '/admin/banners', icon: '🎨', label: 'Banners', desc: 'Manage App Hero Banners' },
   { to: '/admin/tests', icon: '📝', label: 'Tests', desc: 'Manage Question Banks' },
@@ -21,7 +22,6 @@ const MANAGE_LINKS = [
   { to: '/admin/feedback', icon: '💬', label: 'Feedback', desc: 'Student Communications' },
   { to: '/admin/notifications', icon: '🔔', label: 'Broadcast', desc: 'Global Announcements' },
   { to: '/admin/results', icon: '🏆', label: 'Results', desc: 'Student Performance' },
-  { to: '/admin/proctoring', icon: '📹', label: 'Live Proctoring', desc: 'Monitor Active Test Cameras' },
   { to: '/admin/settings', icon: '⚙️', label: 'Settings', desc: 'Global configuration' },
   { to: '/admin/doubts', icon: '💬', label: 'Students Doubts', desc: 'Clarify Student Doubts' },
 ];
