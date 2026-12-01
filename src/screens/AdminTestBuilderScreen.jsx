@@ -9,6 +9,20 @@ function emptyQuestion() {
   return { imageUrl: '', questionText: '', options: ['', '', '', ''], correct: 0, uploading: false, error: '' };
 }
 
+function formatLocalDateTimeInput(d) {
+  const dt = new Date(d);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+}
+
+function parseLocalDateTimeInput(str) {
+  const clean = String(str || '').trim().replace('T', ' ');
+  const m = clean.match(/^(\d{4})-(\d{1,2})-(\d{1,2})\s+(\d{1,2}):(\d{1,2})$/);
+  if (!m) return null;
+  const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), 0, 0);
+  return Number.isNaN(dt.getTime()) ? null : dt;
+}
+
 const EXAM_SUBJECTS = {
   puc: ['Physics', 'Chemistry', 'Mathematics', 'Biology'],
   kcet: ['Physics', 'Chemistry', 'Mathematics', 'Biology'],
@@ -21,6 +35,9 @@ export default function AdminTestBuilderScreen() {
   const [exam, setExam] = useState('puc'); // 'puc' | 'kcet' | 'neet' | 'agri'
   const [subject, setSubject] = useState('Physics');
   const [accessType, setAccessType] = useState('free'); // 'free' | 'paid'
+  const [testMode, setTestMode] = useState('practice'); // 'practice' | 'live_proctored'
+  const [startTimeInput, setStartTimeInput] = useState(() => formatLocalDateTimeInput(new Date()));
+  const [endTimeInput, setEndTimeInput] = useState(() => formatLocalDateTimeInput(new Date(Date.now() + 60 * 60 * 1000)));
   const [title, setTitle] = useState('');
   const [perQuestionSeconds, setPerQuestionSeconds] = useState('30');
   const [marksCorrect, setMarksCorrect] = useState('4');
@@ -36,6 +53,11 @@ export default function AdminTestBuilderScreen() {
     if (!title.trim()) return false;
     if (!Number.isFinite(Number(perQuestionSeconds)) || Number(perQuestionSeconds) <= 0) return false;
     if (!Number.isFinite(Number(marksCorrect)) || Number(marksCorrect) <= 0) return false;
+    if (testMode === 'live_proctored') {
+      const st = parseLocalDateTimeInput(startTimeInput);
+      const et = parseLocalDateTimeInput(endTimeInput);
+      if (!st || !et || et.getTime() <= st.getTime()) return false;
+    }
     if (!questions.length) return false;
 
     return questions.every((q) => {
@@ -103,6 +125,8 @@ export default function AdminTestBuilderScreen() {
     }
     setSaving(true);
     try {
+      const parsedStart = testMode === 'live_proctored' ? parseLocalDateTimeInput(startTimeInput) : null;
+      const parsedEnd = testMode === 'live_proctored' ? parseLocalDateTimeInput(endTimeInput) : null;
       if (isAgri) {
         // Agri Practical Test (MongoDB Atlas)
         const payload = {
@@ -110,6 +134,9 @@ export default function AdminTestBuilderScreen() {
           isActive,
           is_free: accessType === 'free',
           isFree: accessType === 'free',
+          testMode,
+          startTime: parsedStart ? parsedStart.toISOString() : null,
+          endTime: parsedEnd ? parsedEnd.toISOString() : null,
           perQuestionSeconds: Number(perQuestionSeconds),
           marksCorrect: Number(marksCorrect),
           questions: questions.map((q) => ({
@@ -132,6 +159,9 @@ export default function AdminTestBuilderScreen() {
           subject: subject.toLowerCase(),
           title: title.trim(),
           is_free: accessType === 'free',
+          test_mode: testMode,
+          start_time: parsedStart ? parsedStart.toISOString() : null,
+          end_time: parsedEnd ? parsedEnd.toISOString() : null,
           instructions: `Timed mock test for ${exam.toUpperCase()} ${subject}`,
           duration_minutes: Math.round((questions.length * Number(perQuestionSeconds)) / 60) || 30,
           total_marks: questions.length * Number(marksCorrect),
@@ -249,6 +279,73 @@ export default function AdminTestBuilderScreen() {
                 </Text>
               </TouchableOpacity>
             </View>
+          </View>
+
+          {/* Test Type (Practice Test vs Live Proctored Assessment) */}
+          <View style={{ marginTop: 12 }}>
+            <Text style={styles.label}>Test Mode</Text>
+            <View style={styles.accessRow}>
+              <TouchableOpacity
+                style={[styles.accessBtn, testMode === 'practice' && styles.accessBtnActive]}
+                onPress={() => setTestMode('practice')}
+              >
+                <Text style={[styles.accessBtnText, testMode === 'practice' && styles.accessBtnTextActive]}>
+                  📝 Practice Test
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.accessBtn, testMode === 'live_proctored' && { backgroundColor: '#dc2626', borderColor: '#dc2626' }]}
+                onPress={() => setTestMode('live_proctored')}
+              >
+                <Text style={[styles.accessBtnText, testMode === 'live_proctored' && { color: '#fff' }]}>
+                  📹 Live Proctored
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {testMode === 'live_proctored' && (
+              <View style={{ marginTop: 10, backgroundColor: '#fef2f2', borderWidth: 1, borderColor: '#fecaca', borderRadius: 12, padding: 12, gap: 8 }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#991b1b' }}>
+                  Live Proctored Assessment: Front camera required, 1 attempt only, auto-closes at End Time, scores hidden until announced.
+                </Text>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#0f172a' }}>Start Time (YYYY-MM-DD HH:MM)</Text>
+                <TextInput
+                  style={styles.input}
+                  value={startTimeInput}
+                  onChangeText={setStartTimeInput}
+                  placeholder="2026-12-01 18:00"
+                />
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#0f172a' }}>End Time (YYYY-MM-DD HH:MM)</Text>
+                <TextInput
+                  style={styles.input}
+                  value={endTimeInput}
+                  onChangeText={setEndTimeInput}
+                  placeholder="2026-12-01 19:00"
+                />
+                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                  <TouchableOpacity
+                    onPress={() => {
+                      const now = new Date();
+                      setStartTimeInput(formatLocalDateTimeInput(now));
+                      setEndTimeInput(formatLocalDateTimeInput(new Date(now.getTime() + 60 * 60 * 1000)));
+                    }}
+                    style={{ backgroundColor: '#0f172a', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 }}
+                  >
+                    <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>Now → +1 Hr</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => {
+                      const now = new Date();
+                      setStartTimeInput(formatLocalDateTimeInput(new Date(now.getTime() + 5 * 60000)));
+                      setEndTimeInput(formatLocalDateTimeInput(new Date(now.getTime() + 65 * 60000)));
+                    }}
+                    style={{ backgroundColor: '#2563eb', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 }}
+                  >
+                    <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>+5 Min → +1 Hr</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
           </View>
         </View>
 

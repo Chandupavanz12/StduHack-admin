@@ -129,10 +129,10 @@ export default function AdminProctoringScreen() {
 
     connectWs();
 
-    // Backup sync every 5s in case WebSocket missed a session timeout
+    // Backup HTTP sync (fast 1.5s when WebSocket is disconnected, 4s when connected)
     const backupInterval = setInterval(() => {
       loadLiveSessions(false);
-    }, 5000);
+    }, wsConnected ? 4000 : 1500);
 
     return () => {
       active = false;
@@ -142,7 +142,7 @@ export default function AdminProctoringScreen() {
       } catch {}
       wsRef.current = null;
     };
-  }, [token, loadLiveSessions]);
+  }, [token, loadLiveSessions, wsConnected]);
 
   useEffect(() => {
     if (sessions.length > 0 && selectedIdx >= sessions.length) {

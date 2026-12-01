@@ -5,6 +5,22 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch } from '../api/client.js';
 import { useAuth } from '../contexts/AuthContext.jsx';
 
+function formatLocalDT(d) {
+  if (!d) return '';
+  const dt = new Date(d);
+  if (Number.isNaN(dt.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+}
+
+function parseLocalDT(str) {
+  const clean = String(str || '').trim().replace('T', ' ');
+  const m = clean.match(/^(\d{4})-(\d{1,2})-(\d{1,2})\s+(\d{1,2}):(\d{1,2})$/);
+  if (!m) return null;
+  const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), 0, 0);
+  return Number.isNaN(dt.getTime()) ? null : dt;
+}
+
 export default function AdminTestsScreen() {
   const { token } = useAuth();
   const router = useRouter();
@@ -13,7 +29,18 @@ export default function AdminTestsScreen() {
   const [loading, setLoading] = useState(true);
 
   const [editingTest, setEditingTest] = useState(null);
-  const [editForm, setEditForm] = useState({ title: '', isActive: true, questionCount: 0, perQuestionSeconds: 60, marksCorrect: 1 });
+  const [editForm, setEditForm] = useState({
+    title: '',
+    isActive: true,
+    questionCount: 0,
+    perQuestionSeconds: 60,
+    marksCorrect: 1,
+    testMode: 'practice',
+    startTimeStr: '',
+    endTimeStr: '',
+  });
+  const [reEnableTarget, setReEnableTarget] = useState(null);
+  const [reEnableMins, setReEnableMins] = useState('60');
   const [saving, setSaving] = useState(false);
 
   const load = async () => {
@@ -50,7 +77,8 @@ export default function AdminTestsScreen() {
 
   const toggleTestActive = async (t) => {
     try {
-      await apiFetch(`/api/admin/tests/${t.id}`, {
+      const targetId = t.uniqueId || (t.exam && t.exam !== 'agri' ? `${t.exam}_${t.id}` : t.id);
+      await apiFetch(`/api/admin/tests/${targetId}`, {
         token,
         method: 'PUT',
         body: { isActive: !t.isActive },
@@ -68,7 +96,10 @@ export default function AdminTestsScreen() {
       isActive: t.isActive,
       questionCount: t.questionCount,
       perQuestionSeconds: t.perQuestionSeconds,
-      marksCorrect: t.marksCorrect
+      marksCorrect: t.marksCorrect,
+      testMode: t.testMode || 'practice',
+      startTimeStr: formatLocalDT(t.startTime) || formatLocalDT(new Date()),
+      endTimeStr: formatLocalDT(t.endTime) || formatLocalDT(new Date(Date.now() + 60 * 60 * 1000)),
     });
   };
 
@@ -76,15 +107,51 @@ export default function AdminTestsScreen() {
     if (!editingTest) return;
     setSaving(true);
     try {
-      await apiFetch(`/api/admin/tests/${editingTest.id}`, {
+      const targetId = editingTest.uniqueId || (editingTest.exam && editingTest.exam !== 'agri' ? `${editingTest.exam}_${editingTest.id}` : editingTest.id);
+      const parsedStart = editForm.testMode === 'live_proctored' ? parseLocalDT(editForm.startTimeStr) : null;
+      const parsedEnd = editForm.testMode === 'live_proctored' ? parseLocalDT(editForm.endTimeStr) : null;
+      await apiFetch(`/api/admin/tests/${targetId}`, {
         token,
         method: 'PUT',
-        body: editForm
+        body: {
+          title: editForm.title,
+          isActive: editForm.isActive,
+          questionCount: editForm.questionCount,
+          perQuestionSeconds: editForm.perQuestionSeconds,
+          marksCorrect: editForm.marksCorrect,
+          testMode: editForm.testMode,
+          startTime: parsedStart ? parsedStart.toISOString() : null,
+          endTime: parsedEnd ? parsedEnd.toISOString() : null,
+        },
       });
       setEditingTest(null);
       load();
     } catch (err) {
       Alert.alert('Error', err?.message || 'Failed to update test');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const confirmReEnable = async () => {
+    if (!reEnableTarget) return;
+    const mins = Number(reEnableMins);
+    if (!Number.isFinite(mins) || mins <= 0) {
+      Alert.alert('Invalid Duration', 'Please enter duration in minutes (e.g. 60).');
+      return;
+    }
+    setSaving(true);
+    try {
+      const targetId = reEnableTarget.uniqueId || (reEnableTarget.exam && reEnableTarget.exam !== 'agri' ? `${reEnableTarget.exam}_${reEnableTarget.id}` : reEnableTarget.id);
+      await apiFetch(`/api/admin/tests/${targetId}`, {
+        token,
+        method: 'PUT',
+        body: { reEnableMinutes: mins },
+      });
+      setReEnableTarget(null);
+      load();
+    } catch (err) {
+      Alert.alert('Error', err?.message || 'Failed to re-enable test');
     } finally {
       setSaving(false);
     }
@@ -117,8 +184,33 @@ export default function AdminTestsScreen() {
                 {tests.map((t) => (
                   <View key={t.id} style={styles.testItem}>
                     <View style={styles.testInfo}>
-                      <Text style={styles.testTitle}>{t.title}</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 4 }}>
+                        <View
+                          style={{
+                            backgroundColor: t.testMode === 'live_proctored' ? '#fee2e2' : '#e0f2fe',
+                            paddingHorizontal: 8,
+                            paddingVertical: 3,
+                            borderRadius: 8,
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 10.5,
+                              fontWeight: '800',
+                              color: t.testMode === 'live_proctored' ? '#b91c1c' : '#0369a1',
+                            }}
+                          >
+                            {t.testMode === 'live_proctored' ? '📹 LIVE PROCTORED' : '📝 PRACTICE TEST'}
+                          </Text>
+                        </View>
+                      </View>
+                      <Text style={styles.testTitle}>{t.displayTitle || t.title}</Text>
                       <Text style={styles.testMeta}>Questions: {t.questionCount} • {t.perQuestionSeconds}s • +{t.marksCorrect}</Text>
+                      {t.testMode === 'live_proctored' && (t.startTime || t.endTime) && (
+                        <Text style={{ fontSize: 11, color: '#991b1b', fontWeight: '600', marginTop: 3 }}>
+                          Window: {formatLocalDT(t.startTime)} → {formatLocalDT(t.endTime)}
+                        </Text>
+                      )}
                     </View>
                     <View style={styles.testActions}>
                       <TouchableOpacity
@@ -130,6 +222,17 @@ export default function AdminTestsScreen() {
                         </Text>
                       </TouchableOpacity>
                       <View style={styles.btnRow}>
+                        {t.testMode === 'live_proctored' && (
+                          <TouchableOpacity
+                            style={[styles.btnAction, { backgroundColor: '#dcfce7' }]}
+                            onPress={() => {
+                              setReEnableTarget(t);
+                              setReEnableMins('60');
+                            }}
+                          >
+                            <Text style={[styles.btnActionText, { color: '#047857' }]}>🔄 Re-enable</Text>
+                          </TouchableOpacity>
+                        )}
                         <TouchableOpacity style={styles.btnAction} onPress={() => handleEditClick(t)}>
                           <Text style={styles.btnActionText}>Edit Details</Text>
                         </TouchableOpacity>
@@ -186,12 +289,64 @@ export default function AdminTestsScreen() {
               <Text style={styles.label}>Marks for Correct (+)</Text>
               <TextInput style={styles.input} value={String(editForm.marksCorrect)} onChangeText={(v) => setEditForm({ ...editForm, marksCorrect: parseFloat(v) || 0 })} keyboardType="numeric" />
 
+              <Text style={styles.label}>Test Mode</Text>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <TouchableOpacity
+                  onPress={() => setEditForm({ ...editForm, testMode: 'practice' })}
+                  style={[styles.btnAction, { flex: 1, alignItems: 'center', backgroundColor: editForm.testMode === 'practice' ? '#0f172a' : '#f1f5f9' }]}
+                >
+                  <Text style={{ fontWeight: '700', fontSize: 12, color: editForm.testMode === 'practice' ? '#fff' : '#334155' }}>📝 Practice</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => setEditForm({ ...editForm, testMode: 'live_proctored' })}
+                  style={[styles.btnAction, { flex: 1, alignItems: 'center', backgroundColor: editForm.testMode === 'live_proctored' ? '#dc2626' : '#f1f5f9' }]}
+                >
+                  <Text style={{ fontWeight: '700', fontSize: 12, color: editForm.testMode === 'live_proctored' ? '#fff' : '#334155' }}>📹 Live Proctored</Text>
+                </TouchableOpacity>
+              </View>
+
+              {editForm.testMode === 'live_proctored' && (
+                <>
+                  <Text style={styles.label}>Start Time (YYYY-MM-DD HH:MM)</Text>
+                  <TextInput style={styles.input} value={editForm.startTimeStr} onChangeText={(v) => setEditForm({ ...editForm, startTimeStr: v })} />
+                  <Text style={styles.label}>End Time (YYYY-MM-DD HH:MM)</Text>
+                  <TextInput style={styles.input} value={editForm.endTimeStr} onChangeText={(v) => setEditForm({ ...editForm, endTimeStr: v })} />
+                </>
+              )}
+
               <View style={styles.modalActions}>
                 <TouchableOpacity style={styles.btnGhost} onPress={() => setEditingTest(null)} disabled={saving}>
                   <Text style={styles.btnGhostText}>Cancel</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={styles.btnPrimary} onPress={saveEdit} disabled={saving}>
                   <Text style={styles.btnPrimaryText}>{saving ? 'Saving...' : 'Save Changes'}</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
+
+        <Modal visible={!!reEnableTarget} transparent animationType="fade">
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalContent}>
+              <Text style={styles.modalTitle}>Re-enable Live Test</Text>
+              <Text style={{ fontSize: 12.5, color: '#475569' }}>
+                Set how many minutes from now &quot;{reEnableTarget?.title}&quot; should stay open:
+              </Text>
+              <Text style={styles.label}>Duration (Minutes)</Text>
+              <TextInput
+                style={styles.input}
+                value={reEnableMins}
+                onChangeText={setReEnableMins}
+                keyboardType="numeric"
+                placeholder="60"
+              />
+              <View style={styles.modalActions}>
+                <TouchableOpacity style={styles.btnGhost} onPress={() => setReEnableTarget(null)} disabled={saving}>
+                  <Text style={styles.btnGhostText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.btnPrimary} onPress={confirmReEnable} disabled={saving}>
+                  <Text style={styles.btnPrimaryText}>{saving ? 'Enabling...' : 'Enable Now'}</Text>
                 </TouchableOpacity>
               </View>
             </View>
