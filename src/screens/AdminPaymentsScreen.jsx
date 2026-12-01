@@ -12,6 +12,25 @@ function formatINR(paise) {
   return `₹${n.toFixed(2)}`;
 }
 
+function formatRsAscii(paise) {
+  const n = Number(paise || 0) / 100;
+  return `Rs. ${n.toFixed(2)}`;
+}
+
+function formatDateAscii(dateVal) {
+  const d = new Date(dateVal);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  const day = pad(d.getDate());
+  const month = pad(d.getMonth() + 1);
+  const year = d.getFullYear();
+  let hours = d.getHours();
+  const minutes = pad(d.getMinutes());
+  const ampm = hours >= 12 ? 'PM' : 'AM';
+  hours = hours % 12 || 12;
+  return `${day}/${month}/${year} ${pad(hours)}:${minutes} ${ampm}`;
+}
+
 function getPaymentMethod(p) {
   if (p.paymentMethod) return p.paymentMethod;
   const orderStr = String(p.orderId || '');
@@ -134,9 +153,27 @@ export default function AdminPaymentsScreen() {
       emailId: p.userEmail || '',
       purchasedPlan: p.planName || p.planCode || '',
       amountPaid: formatINR(p.amountPaise),
+      amountPaidAscii: formatRsAscii(p.amountPaise),
       amountPaidVia: getPaymentMethod(p),
-      paidDate: new Date(p.paidAt || p.createdAt).toLocaleString(),
+      paidDate: formatDateAscii(p.paidAt || p.createdAt),
     }));
+  };
+
+  const saveToAndroidFolder = async (fileName, mimeType, content, isBase64 = false) => {
+    const permissions = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
+    if (!permissions.granted) {
+      return false;
+    }
+    const destUri = await FileSystem.StorageAccessFramework.createFileAsync(
+      permissions.directoryUri,
+      fileName,
+      mimeType
+    );
+    await FileSystem.writeAsStringAsync(destUri, content, {
+      encoding: isBase64 ? FileSystem.EncodingType.Base64 : FileSystem.EncodingType.UTF8,
+    });
+    Alert.alert('Downloaded', `"${fileName}" has been downloaded to your selected folder.`);
+    return true;
   };
 
   const handleDownloadExcel = async () => {
@@ -155,12 +192,12 @@ export default function AdminPaymentsScreen() {
           r.studentName,
           r.emailId,
           r.purchasedPlan,
-          r.amountPaid,
+          r.amountPaidAscii,
           r.amountPaidVia,
           r.paidDate,
         ].map(escapeCsvCell).join(',')),
       ];
-      const csvContent = '\uFEFF' + csvLines.join('\r\n');
+      const csvContent = csvLines.join('\r\n');
       const safePeriod = timeFilter.replace(/\s+/g, '_');
       const fileName = `StudyHack_Paid_Subscriptions_${safePeriod}_${Date.now()}.csv`;
 
@@ -177,20 +214,24 @@ export default function AdminPaymentsScreen() {
         return;
       }
 
-      const fileUri = `${FileSystem.cacheDirectory}${fileName}`;
+      if (Platform.OS === 'android') {
+        await saveToAndroidFolder(fileName, 'text/csv', csvContent, false);
+        return;
+      }
+
+      const fileUri = `${FileSystem.documentDirectory}${fileName}`;
       await FileSystem.writeAsStringAsync(fileUri, csvContent, { encoding: FileSystem.EncodingType.UTF8 });
-      const canShare = await Sharing.isAvailableAsync();
-      if (canShare) {
+      if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(fileUri, {
           mimeType: 'text/csv',
-          dialogTitle: 'Download Paid Subscriptions (Excel)',
+          dialogTitle: 'Save Paid Subscriptions (Excel)',
           UTI: 'public.comma-separated-values-text',
         });
       } else {
-        Alert.alert('Saved', `Excel CSV saved to: ${fileUri}`);
+        Alert.alert('Downloaded', `Saved to: ${fileUri}`);
       }
     } catch (err) {
-      Alert.alert('Export Failed', err?.message || 'Could not export Excel file');
+      Alert.alert('Download Failed', err?.message || 'Could not download Excel file');
     } finally {
       setExporting(false);
     }
@@ -240,7 +281,7 @@ export default function AdminPaymentsScreen() {
               Exam: <b>${escapeHtml(examFilter === 'All' ? 'All Exams' : examFilter.toUpperCase())}</b> &nbsp;|&nbsp;
               Records: <b>${records.length}</b> &nbsp;|&nbsp;
               Total Paid: <b>${escapeHtml(formatINR(totalExportPaise))}</b> &nbsp;|&nbsp;
-              Generated: ${escapeHtml(new Date().toLocaleString())}
+              Generated: ${escapeHtml(formatDateAscii(new Date()))}
             </div>
             <table>
               <thead>
@@ -276,18 +317,28 @@ export default function AdminPaymentsScreen() {
       }
 
       const { uri } = await Print.printToFileAsync({ html });
-      const canShare = await Sharing.isAvailableAsync();
-      if (canShare) {
+      const safePeriod = timeFilter.replace(/\s+/g, '_');
+      const fileName = `StudyHack_Paid_Subscriptions_${safePeriod}_${Date.now()}.pdf`;
+
+      if (Platform.OS === 'android') {
+        const base64Pdf = await FileSystem.readAsStringAsync(uri, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+        await saveToAndroidFolder(fileName, 'application/pdf', base64Pdf, true);
+        return;
+      }
+
+      if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(uri, {
           mimeType: 'application/pdf',
-          dialogTitle: 'Download Paid Subscriptions PDF',
+          dialogTitle: 'Save Paid Subscriptions PDF',
           UTI: 'com.adobe.pdf',
         });
       } else {
-        Alert.alert('Saved', `PDF saved to: ${uri}`);
+        Alert.alert('Downloaded', `PDF saved to: ${uri}`);
       }
     } catch (err) {
-      Alert.alert('PDF Export Failed', err?.message || 'Could not generate PDF');
+      Alert.alert('PDF Download Failed', err?.message || 'Could not download PDF');
     } finally {
       setExporting(false);
     }
