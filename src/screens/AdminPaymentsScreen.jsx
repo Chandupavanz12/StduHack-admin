@@ -1,5 +1,8 @@
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch } from '../api/client.js';
 import { useAuth } from '../contexts/AuthContext.jsx';
@@ -9,6 +12,37 @@ function formatINR(paise) {
   return `₹${n.toFixed(2)}`;
 }
 
+function getPaymentMethod(p) {
+  if (p.paymentMethod) return p.paymentMethod;
+  const orderStr = String(p.orderId || '');
+  if (orderStr.startsWith('ADMIN_') || String(p.planName || '').includes('(Admin Grant)')) {
+    return 'Admin Grant';
+  }
+  if (orderStr.startsWith('free_') || p.status === 'free') {
+    return 'Free / Promo';
+  }
+  if (p.paymentId || orderStr.startsWith('order_')) {
+    return 'Razorpay';
+  }
+  return 'Online';
+}
+
+function escapeCsvCell(val) {
+  const s = String(val ?? '');
+  if (s.includes(',') || s.includes('"') || s.includes('\n')) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+}
+
+function escapeHtml(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
 export default function AdminPaymentsScreen() {
   const { token } = useAuth();
   const [items, setItems] = useState([]);
@@ -16,7 +50,8 @@ export default function AdminPaymentsScreen() {
   const [error, setError] = useState('');
   const [selectedIds, setSelectedIds] = useState([]);
   const [busy, setBusy] = useState(false);
-  const [timeFilter, setTimeFilter] = useState('All');
+  const [exporting, setExporting] = useState(false);
+  const [timeFilter, setTimeFilter] = useState('Lifetime');
   const [examFilter, setExamFilter] = useState('All');
 
   const EXAM_THEMES = {
@@ -32,25 +67,33 @@ export default function AdminPaymentsScreen() {
     if (examFilter !== 'All') {
       list = list.filter((p) => String(p.exam || '').toLowerCase() === examFilter.toLowerCase());
     }
-    if (timeFilter === 'All') return list;
+    if (timeFilter === 'Lifetime') return list;
     const now = new Date();
     return list.filter((p) => {
-      const d = new Date(p.createdAt);
+      const d = new Date(p.paidAt || p.createdAt);
+      if (Number.isNaN(d.getTime())) return false;
       if (timeFilter === 'Today') {
         return d.getDate() === now.getDate() &&
           d.getMonth() === now.getMonth() &&
           d.getFullYear() === now.getFullYear();
       }
-      if (timeFilter === 'Monthly') {
+      if (timeFilter === 'This Month') {
         return d.getMonth() === now.getMonth() &&
           d.getFullYear() === now.getFullYear();
       }
-      if (timeFilter === 'Yearly') {
+      if (timeFilter === 'This Year') {
         return d.getFullYear() === now.getFullYear();
       }
       return true;
     });
   }, [items, timeFilter, examFilter]);
+
+  const paidExportRows = useMemo(() => {
+    const base = selectedIds.length > 0
+      ? filteredItems.filter((p) => selectedIds.includes(p.id))
+      : filteredItems;
+    return base.filter((p) => p.status === 'paid' || p.status === 'free');
+  }, [filteredItems, selectedIds]);
 
   const totalPaid = useMemo(() => {
     return filteredItems
@@ -80,8 +123,174 @@ export default function AdminPaymentsScreen() {
   };
 
   const handleSelectAll = () => {
-    if (selectedIds.length === items.length) setSelectedIds([]);
-    else setSelectedIds(items.map(i => i.id));
+    if (selectedIds.length === filteredItems.length && filteredItems.length > 0) setSelectedIds([]);
+    else setSelectedIds(filteredItems.map(i => i.id));
+  };
+
+  const buildExportRecords = () => {
+    return paidExportRows.map((p, idx) => ({
+      siNo: idx + 1,
+      studentName: p.userName || 'Student',
+      emailId: p.userEmail || '',
+      purchasedPlan: p.planName || p.planCode || '',
+      amountPaid: formatINR(p.amountPaise),
+      amountPaidVia: getPaymentMethod(p),
+      paidDate: new Date(p.paidAt || p.createdAt).toLocaleString(),
+    }));
+  };
+
+  const handleDownloadExcel = async () => {
+    const records = buildExportRecords();
+    if (records.length === 0) {
+      Alert.alert('No Data', 'No paid subscriptions found for the selected filter.');
+      return;
+    }
+    try {
+      setExporting(true);
+      const headers = ['SI No', 'Student Name', 'Email ID', 'Purchased Plan', 'Amount Paid', 'Amount Paid Via', 'Paid Date'];
+      const csvLines = [
+        headers.map(escapeCsvCell).join(','),
+        ...records.map((r) => [
+          r.siNo,
+          r.studentName,
+          r.emailId,
+          r.purchasedPlan,
+          r.amountPaid,
+          r.amountPaidVia,
+          r.paidDate,
+        ].map(escapeCsvCell).join(',')),
+      ];
+      const csvContent = '\uFEFF' + csvLines.join('\r\n');
+      const safePeriod = timeFilter.replace(/\s+/g, '_');
+      const fileName = `StudyHack_Paid_Subscriptions_${safePeriod}_${Date.now()}.csv`;
+
+      if (Platform.OS === 'web') {
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.setAttribute('download', fileName);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        return;
+      }
+
+      const fileUri = `${FileSystem.cacheDirectory}${fileName}`;
+      await FileSystem.writeAsStringAsync(fileUri, csvContent, { encoding: FileSystem.EncodingType.UTF8 });
+      const canShare = await Sharing.isAvailableAsync();
+      if (canShare) {
+        await Sharing.shareAsync(fileUri, {
+          mimeType: 'text/csv',
+          dialogTitle: 'Download Paid Subscriptions (Excel)',
+          UTI: 'public.comma-separated-values-text',
+        });
+      } else {
+        Alert.alert('Saved', `Excel CSV saved to: ${fileUri}`);
+      }
+    } catch (err) {
+      Alert.alert('Export Failed', err?.message || 'Could not export Excel file');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    const records = buildExportRecords();
+    if (records.length === 0) {
+      Alert.alert('No Data', 'No paid subscriptions found for the selected filter.');
+      return;
+    }
+    try {
+      setExporting(true);
+      const totalExportPaise = paidExportRows.reduce((sum, p) => sum + Number(p.amountPaise || 0), 0);
+      const rowsHtml = records.map((r) => `
+        <tr>
+          <td>${r.siNo}</td>
+          <td>${escapeHtml(r.studentName)}</td>
+          <td>${escapeHtml(r.emailId)}</td>
+          <td>${escapeHtml(r.purchasedPlan)}</td>
+          <td style="font-weight:700;">${escapeHtml(r.amountPaid)}</td>
+          <td>${escapeHtml(r.amountPaidVia)}</td>
+          <td>${escapeHtml(r.paidDate)}</td>
+        </tr>
+      `).join('');
+
+      const html = `
+        <!DOCTYPE html>
+        <html>
+          <head>
+            <meta charset="utf-8" />
+            <title>StudyHack Paid Subscriptions</title>
+            <style>
+              body { font-family: Arial, sans-serif; padding: 20px; color: #0f172a; }
+              h1 { font-size: 20px; margin: 0 0 6px; color: #059669; }
+              .meta { font-size: 12px; color: #475569; margin-bottom: 14px; }
+              table { width: 100%; border-collapse: collapse; font-size: 11px; }
+              th { background: #0f172a; color: #fff; text-align: left; padding: 8px; border: 1px solid #cbd5e1; }
+              td { padding: 7px 8px; border: 1px solid #cbd5e1; }
+              tr:nth-child(even) { background: #f8fafc; }
+            </style>
+          </head>
+          <body>
+            <h1>StudyHack — Paid Subscriptions Report</h1>
+            <div class="meta">
+              Period: <b>${escapeHtml(timeFilter)}</b> &nbsp;|&nbsp;
+              Exam: <b>${escapeHtml(examFilter === 'All' ? 'All Exams' : examFilter.toUpperCase())}</b> &nbsp;|&nbsp;
+              Records: <b>${records.length}</b> &nbsp;|&nbsp;
+              Total Paid: <b>${escapeHtml(formatINR(totalExportPaise))}</b> &nbsp;|&nbsp;
+              Generated: ${escapeHtml(new Date().toLocaleString())}
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>SI No</th>
+                  <th>Student Name</th>
+                  <th>Email ID</th>
+                  <th>Purchased Plan</th>
+                  <th>Amount Paid</th>
+                  <th>Amount Paid Via</th>
+                  <th>Paid Date</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rowsHtml}
+              </tbody>
+            </table>
+          </body>
+        </html>
+      `;
+
+      if (Platform.OS === 'web') {
+        const win = window.open('', '_blank');
+        if (win) {
+          win.document.write(html);
+          win.document.close();
+          win.focus();
+          win.print();
+        } else {
+          Alert.alert('Popup Blocked', 'Please allow popups to print or save as PDF.');
+        }
+        return;
+      }
+
+      const { uri } = await Print.printToFileAsync({ html });
+      const canShare = await Sharing.isAvailableAsync();
+      if (canShare) {
+        await Sharing.shareAsync(uri, {
+          mimeType: 'application/pdf',
+          dialogTitle: 'Download Paid Subscriptions PDF',
+          UTI: 'com.adobe.pdf',
+        });
+      } else {
+        Alert.alert('Saved', `PDF saved to: ${uri}`);
+      }
+    } catch (err) {
+      Alert.alert('PDF Export Failed', err?.message || 'Could not generate PDF');
+    } finally {
+      setExporting(false);
+    }
   };
 
   const handleDeleteBulk = async () => {
@@ -120,13 +329,13 @@ export default function AdminPaymentsScreen() {
               <Text style={styles.heroSubtitle}>Review transactions and track total revenue.</Text>
             </View>
             <View style={styles.revenueBox}>
-              <Text style={styles.revenueLabel}>{timeFilter === 'All' ? 'TOTAL' : timeFilter.toUpperCase()} REVENUE</Text>
+              <Text style={styles.revenueLabel}>{timeFilter.toUpperCase()} REVENUE</Text>
               <Text style={styles.revenueValue}>{formatINR(totalPaid)}</Text>
             </View>
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 14 }}>
             <View style={styles.filterRow}>
-              {['All', 'Today', 'Monthly', 'Yearly'].map(tf => (
+              {['Today', 'This Month', 'This Year', 'Lifetime'].map(tf => (
                 <TouchableOpacity
                   key={tf}
                   style={[styles.filterChip, timeFilter === tf && styles.filterChipActive]}
@@ -162,6 +371,31 @@ export default function AdminPaymentsScreen() {
             <Text style={styles.errorText}>{error}</Text>
           </View>
         )}
+
+        <View style={styles.exportCard}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.exportTitle}>Export Paid Subscriptions ({paidExportRows.length})</Text>
+            <Text style={styles.exportSubtitle}>
+              {selectedIds.length > 0 ? 'Exporting selected paid records' : `Filter: ${timeFilter} • ${examFilter === 'All' ? 'All Exams' : examFilter.toUpperCase()}`}
+            </Text>
+          </View>
+          <View style={styles.exportBtnsRow}>
+            <TouchableOpacity
+              style={[styles.btnExportExcel, exporting && { opacity: 0.6 }]}
+              onPress={handleDownloadExcel}
+              disabled={exporting}
+            >
+              <Text style={styles.btnExportText}>{exporting ? '...' : '📊 Excel'}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.btnExportPdf, exporting && { opacity: 0.6 }]}
+              onPress={handleDownloadPdf}
+              disabled={exporting}
+            >
+              <Text style={styles.btnExportText}>{exporting ? '...' : '📄 PDF'}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
 
         <View style={styles.controlsRow}>
           <View style={styles.controlsLeft}>
@@ -241,9 +475,10 @@ export default function AdminPaymentsScreen() {
                     </View>
 
                     <View style={styles.pDetails}>
+                      <Text style={styles.pMeta}>PAID VIA: <Text style={styles.pMetaBold}>{getPaymentMethod(p)}</Text></Text>
                       <Text style={styles.pMeta}>ORDER: <Text style={styles.pMetaBold}>{p.orderId}</Text></Text>
                       {!!p.paymentId && <Text style={styles.pMeta}>TXNID: <Text style={styles.pMetaBold}>{p.paymentId}</Text></Text>}
-                      <Text style={styles.pDate}>{new Date(p.createdAt).toLocaleString()}</Text>
+                      <Text style={styles.pDate}>{new Date(p.paidAt || p.createdAt).toLocaleString()}</Text>
                     </View>
                   </TouchableOpacity>
                 );
@@ -306,4 +541,21 @@ const styles = StyleSheet.create({
   filterChipActive: { backgroundColor: '#fff', borderColor: '#fff' },
   filterChipText: { fontSize: 12, color: '#ecfdf5', fontWeight: '600' },
   filterChipTextActive: { color: '#10b981' },
+  exportCard: {
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  exportTitle: { fontSize: 13.5, fontWeight: '800', color: '#0f172a' },
+  exportSubtitle: { fontSize: 11, color: '#64748b', marginTop: 2 },
+  exportBtnsRow: { flexDirection: 'row', gap: 8 },
+  btnExportExcel: { backgroundColor: '#059669', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
+  btnExportPdf: { backgroundColor: '#2563eb', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
+  btnExportText: { color: '#fff', fontSize: 12, fontWeight: '800' },
 });
