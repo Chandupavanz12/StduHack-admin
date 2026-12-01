@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Platform, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch, clearApiCache } from '../api/client.js';
 import { API_BASE_URL } from '../config/env.js';
@@ -11,10 +11,24 @@ function DoubleBufferedLiveImage({ uri, style }) {
   const [nextUri, setNextUri] = useState(uri || '');
 
   useEffect(() => {
-    if (uri && uri !== nextUri) {
-      setNextUri(uri);
-    }
-  }, [uri, nextUri]);
+    if (!uri) return;
+    if (!stableUri) setStableUri(uri);
+    if (uri !== nextUri) setNextUri(uri);
+  }, [uri, nextUri, stableUri]);
+
+  if (Platform.OS === 'web') {
+    return (
+      <View style={[style, { overflow: 'hidden', backgroundColor: '#0f172a', justifyContent: 'center', alignItems: 'center' }]}>
+        {!!uri && (
+          <img
+            src={uri}
+            alt="Live student camera"
+            style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
+          />
+        )}
+      </View>
+    );
+  }
 
   return (
     <View style={[style, { position: 'relative', overflow: 'hidden', backgroundColor: '#0f172a' }]}>
