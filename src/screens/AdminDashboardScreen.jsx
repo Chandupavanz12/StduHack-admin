@@ -21,6 +21,7 @@ const MANAGE_LINKS = [
   { to: '/admin/feedback', icon: '💬', label: 'Feedback', desc: 'Student Communications' },
   { to: '/admin/notifications', icon: '🔔', label: 'Broadcast', desc: 'Global Announcements' },
   { to: '/admin/results', icon: '🏆', label: 'Results', desc: 'Student Performance' },
+  { to: '/admin/proctoring', icon: '📹', label: 'Live Proctoring', desc: 'Monitor Active Test Cameras' },
   { to: '/admin/settings', icon: '⚙️', label: 'Settings', desc: 'Global configuration' },
   { to: '/admin/doubts', icon: '💬', label: 'Students Doubts', desc: 'Clarify Student Doubts' },
 ];
