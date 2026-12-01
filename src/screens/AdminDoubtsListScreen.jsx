@@ -72,7 +72,7 @@ export default function AdminDoubtsListScreen() {
     return (
         <SafeAreaView style={styles.container}>
             <View style={styles.header}>
-                <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+                <TouchableOpacity onPress={() => (router.canGoBack() ? router.back() : router.replace('/admin/dashboard'))} style={styles.backBtn}>
                     <Ionicons name="arrow-back" size={24} color="#0f172a" />
                 </TouchableOpacity>
                 <Text style={styles.headerTitle}>Student Doubts</Text>

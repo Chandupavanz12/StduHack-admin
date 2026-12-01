@@ -189,7 +189,7 @@ export default function AdminDoubtChatScreen() {
                     </>
                 ) : (
                     <>
-                        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
+                        <TouchableOpacity style={styles.backBtn} onPress={() => (router.canGoBack() ? router.back() : router.replace('/admin/doubts'))}>
                             <Ionicons name="arrow-back" size={24} color="#0f172a" />
                         </TouchableOpacity>
                         <Text style={styles.headerTitle} numberOfLines={1}>Chat with {name || 'Student'}</Text>

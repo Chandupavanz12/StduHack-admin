@@ -58,14 +58,22 @@ export function AuthProvider({ children }) {
           queryToken = sp.get('token') || sp.get('auth_token') || '';
         }
 
-        const storedRole = await storage.getItem('kcet_role');
-        if (storedRole === 'admin' && !queryToken) {
+        let storedRole = await storage.getItem('kcet_role');
+        let sessionToken = '';
+        let sessionUserStr = '';
+        if (typeof window !== 'undefined' && window.sessionStorage) {
+          sessionToken = window.sessionStorage.getItem('kcet_admin_token') || '';
+          sessionUserStr = window.sessionStorage.getItem('kcet_admin_user') || '';
+          if (sessionToken && !storedRole) storedRole = 'admin';
+        }
+
+        if (storedRole === 'admin' && !queryToken && !sessionToken) {
           await storage.deleteItem('kcet_token');
           await storage.deleteItem('kcet_role');
           await storage.deleteItem('kcet_user');
         } else {
-          const storedToken = queryToken || (await storage.getItem('kcet_token'));
-          const storedUserStr = await storage.getItem('kcet_user');
+          const storedToken = queryToken || sessionToken || (await storage.getItem('kcet_token'));
+          const storedUserStr = sessionUserStr || (await storage.getItem('kcet_user'));
           let parsedUser = null;
           if (storedUserStr) {
             try { parsedUser = JSON.parse(storedUserStr); } catch (_) { }
@@ -94,6 +102,14 @@ export function AuthProvider({ children }) {
     loadStored();
   }, []);
 
+  // Redirect to login if an /admin/* page is refreshed with no active session
+  useEffect(() => {
+    if (loading || token) return;
+    if (typeof window !== 'undefined' && window.location?.pathname?.startsWith('/admin')) {
+      router.replace('/login');
+    }
+  }, [loading, token, router]);
+
   // Keep student online status updated while app is active
   useEffect(() => {
     if (!token || role !== 'student') return;
@@ -118,7 +134,16 @@ export function AuthProvider({ children }) {
     if (nextUser) setUser(nextUser);
     try {
       if (nextRole === 'admin') {
-        // Do not persist admin sessions per user request
+        // Keep admin session in browser sessionStorage so F5 page refresh works, without persisting across browser restarts
+        if (typeof window !== 'undefined' && window.sessionStorage) {
+          if (nextToken) {
+            window.sessionStorage.setItem('kcet_admin_token', String(nextToken));
+            if (nextUser) window.sessionStorage.setItem('kcet_admin_user', JSON.stringify(nextUser));
+          } else {
+            window.sessionStorage.removeItem('kcet_admin_token');
+            window.sessionStorage.removeItem('kcet_admin_user');
+          }
+        }
         await Promise.all([
           storage.deleteItem('kcet_token'),
           storage.deleteItem('kcet_role'),

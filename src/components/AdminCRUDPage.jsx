@@ -46,6 +46,7 @@ export default function AdminCRUDPage({
   };
 
   const fetchItems = async () => {
+    if (!token) return;
     try {
       const res = await apiFetch(`/api/admin/${epPath}`, { token });
       const raw = Array.isArray(res?.[resKey]) ? res[resKey] : (Array.isArray(res) ? res : []);
@@ -57,7 +58,7 @@ export default function AdminCRUDPage({
 
   useEffect(() => {
     fetchItems();
-  }, [epPath]);
+  }, [epPath, token]);
 
   const handleSubmit = async () => {
     setLoading(true);
