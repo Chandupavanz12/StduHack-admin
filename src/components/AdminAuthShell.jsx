@@ -75,29 +75,15 @@ export default function AdminAuthShell({
                 <View style={styles.heroTaglineBar} />
               </View>
 
-              {/* Native Analytics + Security Shield Graphic */}
+              {/* Admin Hero Illustration */}
               <View style={styles.heroRight}>
-                <LinearGradient
-                  colors={['rgba(16,185,129,0.28)', 'rgba(6,78,59,0.72)']}
-                  style={styles.analyticsPanel}
-                >
-                  <View style={styles.analyticsIcons}>
-                    <Ionicons name="people" size={16} color="#d1fae5" />
-                    <Ionicons name="stats-chart" size={20} color="#ffffff" />
-                    <Ionicons name="settings-sharp" size={16} color="#d1fae5" />
-                  </View>
-                  <View style={styles.laptopRow}>
-                    <View style={styles.laptopBadge}>
-                      <Ionicons name="laptop-outline" size={26} color="#ffffff" />
-                    </View>
-                    <LinearGradient
-                      colors={['#10b981', '#047857']}
-                      style={styles.securityShield}
-                    >
-                      <Ionicons name="lock-closed" size={16} color="#ffffff" />
-                    </LinearGradient>
-                  </View>
-                </LinearGradient>
+                <View style={styles.heroImageFrame}>
+                  <Image
+                    source={require('../../assets/images/admin-hero.jpg')}
+                    style={styles.heroImage}
+                    resizeMode="cover"
+                  />
+                </View>
               </View>
             </View>
           </LinearGradient>
@@ -264,6 +250,24 @@ const styles = StyleSheet.create({
   heroRight: {
     flex: 0.95,
     alignItems: 'flex-end',
+  },
+  heroImageFrame: {
+    width: '100%',
+    height: 112,
+    borderRadius: 16,
+    overflow: 'hidden',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.45)',
+    backgroundColor: '#064e3b',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.18,
+    shadowRadius: 10,
+    elevation: 4,
+  },
+  heroImage: {
+    width: '100%',
+    height: '100%',
   },
   analyticsPanel: {
     width: '100%',

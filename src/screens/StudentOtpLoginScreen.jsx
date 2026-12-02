@@ -19,6 +19,7 @@ export default function AdminOtpLoginScreen() {
 
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
   const [message, setMessage] = useState('');
   const [isError, setIsError] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -52,6 +53,7 @@ export default function AdminOtpLoginScreen() {
     try {
       setBusy(true);
       const res = await requestStudentLoginOtp({ email: e });
+      setOtpSent(true);
       setMessage(res?.message || 'Login OTP sent to your registered admin email!');
       setIsError(false);
       setResendLeftSec(30);
@@ -130,18 +132,20 @@ export default function AdminOtpLoginScreen() {
         </Text>
       </TouchableOpacity>
 
-      <View style={styles.pillInputWrap}>
-        <Ionicons name="key-outline" size={20} color="#065f46" style={styles.leftIcon} />
-        <TextInput
-          style={[styles.pillInput, styles.otpInput]}
-          placeholder="Enter 6-Digit OTP"
-          placeholderTextColor="#94a3b8"
-          value={otp}
-          onChangeText={setOtp}
-          keyboardType="number-pad"
-          maxLength={6}
-        />
-      </View>
+      {otpSent && (
+        <View style={styles.pillInputWrap}>
+          <Ionicons name="key-outline" size={20} color="#065f46" style={styles.leftIcon} />
+          <TextInput
+            style={[styles.pillInput, styles.otpInput]}
+            placeholder="Enter 6-Digit OTP"
+            placeholderTextColor="#94a3b8"
+            value={otp}
+            onChangeText={setOtp}
+            keyboardType="number-pad"
+            maxLength={6}
+          />
+        </View>
+      )}
 
       {!!message && (
         <View style={isError ? styles.errorBox : styles.successBox}>
@@ -154,23 +158,25 @@ export default function AdminOtpLoginScreen() {
         </View>
       )}
 
-      <TouchableOpacity onPress={handleVerifyLogin} disabled={busy} activeOpacity={0.88}>
-        <LinearGradient
-          colors={['#059669', '#065f46']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 0 }}
-          style={styles.submitBtn}
-        >
-          {busy ? (
-            <ActivityIndicator color="#ffffff" size="small" />
-          ) : (
-            <View style={styles.busyRow}>
-              <Ionicons name="log-in-outline" size={20} color="#ffffff" />
-              <Text style={styles.submitBtnText}>Verify & Open Console</Text>
-            </View>
-          )}
-        </LinearGradient>
-      </TouchableOpacity>
+      {otpSent && (
+        <TouchableOpacity onPress={handleVerifyLogin} disabled={busy} activeOpacity={0.88}>
+          <LinearGradient
+            colors={['#059669', '#065f46']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.submitBtn}
+          >
+            {busy ? (
+              <ActivityIndicator color="#ffffff" size="small" />
+            ) : (
+              <View style={styles.busyRow}>
+                <Ionicons name="log-in-outline" size={20} color="#ffffff" />
+                <Text style={styles.submitBtnText}>Verify & Open Console</Text>
+              </View>
+            )}
+          </LinearGradient>
+        </TouchableOpacity>
+      )}
 
       <TouchableOpacity
         onPress={() => router.replace('/login')}

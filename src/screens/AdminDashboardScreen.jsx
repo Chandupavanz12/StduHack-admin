@@ -1,7 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import React, { memo, useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, FlatList, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch } from '../api/client.js';
 import { useAuth } from '../contexts/AuthContext.jsx';
@@ -16,6 +16,7 @@ const MANAGE_LINKS = [
   { to: '/admin/materials', icon: '📚', label: 'Materials', desc: 'PDFs & Chapter Notes' },
   { to: '/admin/pyqs', icon: '📄', label: 'PYQs', desc: 'Previous Year Papers' },
   { to: '/admin/plans', icon: '💳', label: 'Plans', desc: 'Pricing & Tiers' },
+  { to: '/admin/coupons', icon: '🎟️', label: 'Coupons', desc: 'Discount Codes & Plan Offers' },
   { to: '/admin/bulk-plans', icon: '📦', label: 'Bulk Plan Creation', desc: 'Bundle Specific Tests, PDFs & PYQs' },
   { to: '/admin/activities', icon: '🎯', label: 'Activity / Package Creation', desc: 'Passing & Scoring Packages with Free/Paid Items' },
   { to: '/admin/payments', icon: '💰', label: 'Payments', desc: 'Revenue & Transaction Logs' },
@@ -63,6 +64,7 @@ export default function AdminDashboardScreen() {
   const router = useRouter();
 
   const [counts, setCounts] = useState({ students: 0, tests: 0, videos: 0, materials: 0 });
+  const [consoleSearch, setConsoleSearch] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -99,6 +101,16 @@ export default function AdminDashboardScreen() {
     router.push(route);
   }, [router]);
 
+  const filteredManageLinks = useMemo(() => {
+    const q = consoleSearch.trim().toLowerCase();
+    if (!q) return MANAGE_LINKS;
+    return MANAGE_LINKS.filter(
+      (item) =>
+        item.label.toLowerCase().includes(q) ||
+        item.desc.toLowerCase().includes(q)
+    );
+  }, [consoleSearch]);
+
   if (loading) {
     return (
       <SafeAreaView style={styles.safeArea}>
@@ -119,7 +131,7 @@ export default function AdminDashboardScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <FlatList
-        data={MANAGE_LINKS}
+        data={filteredManageLinks}
         keyExtractor={(item) => item.to}
         contentContainerStyle={styles.container}
         ListHeaderComponent={
@@ -197,6 +209,13 @@ export default function AdminDashboardScreen() {
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionTitle}>⚙️ Console Actions</Text>
             </View>
+            <TextInput
+              style={styles.consoleSearchInput}
+              placeholder="🔍 Search console options (e.g. Students, Coupons, Tests)..."
+              placeholderTextColor="#94a3b8"
+              value={consoleSearch}
+              onChangeText={setConsoleSearch}
+            />
           </>
         }
         renderItem={({ item }) => (
@@ -243,6 +262,17 @@ const styles = StyleSheet.create({
   errorBox: { backgroundColor: '#fef2f2', padding: 12, borderRadius: 8, borderWidth: 1, borderColor: '#fecaca', marginBottom: 16 },
   errorText: { color: '#b91c1c', fontSize: 14, fontWeight: '700' },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+  consoleSearchInput: {
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 13.5,
+    color: '#0f172a',
+    marginBottom: 14,
+  },
   sectionTitle: { fontSize: 18, fontWeight: '900', color: '#1e293b', textTransform: 'uppercase' },
   refreshBtn: { fontSize: 13, fontWeight: '800', color: '#10b981' },
   statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 24 },
