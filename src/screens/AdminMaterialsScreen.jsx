@@ -138,8 +138,8 @@ export default function AdminMaterialsScreen() {
       }
       const picked = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
-        allowsEditing: true,
-        quality: 0.8,
+        allowsEditing: false,
+        quality: 0.85,
       });
       if (picked.canceled || !picked.assets || !picked.assets[0]) return;
       const asset = picked.assets[0];
@@ -300,8 +300,8 @@ export default function AdminMaterialsScreen() {
                         ? thumbnailUrl
                         : `${API_BASE_URL}${thumbnailUrl.startsWith('/') ? '' : '/'}${thumbnailUrl}`,
                   }}
-                  style={{ width: 120, height: 90, borderRadius: 12, borderWidth: 1, borderColor: '#cbd5e1' }}
-                  resizeMode="cover"
+                  style={{ width: 160, height: 220, borderRadius: 12, borderWidth: 1, borderColor: '#cbd5e1', backgroundColor: '#f8fafc' }}
+                  resizeMode="contain"
                 />
               </View>
             )}
@@ -336,8 +336,8 @@ export default function AdminMaterialsScreen() {
                 {!!thumbUri && (
                   <Image
                     source={{ uri: thumbUri }}
-                    style={{ width: 40, height: 40, borderRadius: 8, borderWidth: 1, borderColor: '#cbd5e1' }}
-                    resizeMode="cover"
+                    style={{ width: 56, height: 76, borderRadius: 8, borderWidth: 1, borderColor: '#cbd5e1', backgroundColor: '#f8fafc' }}
+                    resizeMode="contain"
                   />
                 )}
                 <TouchableOpacity
