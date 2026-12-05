@@ -5,6 +5,7 @@ import { Alert, Image, Platform, ScrollView, StyleSheet, Text, TextInput, Toucha
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch, uploadFormDataWithProgress } from '../api/client.js';
 import AdminCRUDPage from '../components/AdminCRUDPage.jsx';
+import ReorderModal from '../components/ReorderModal.jsx';
 import { API_BASE_URL } from '../config/env.js';
 import { useAuth } from '../contexts/AuthContext.jsx';
 
@@ -26,6 +27,41 @@ export default function AdminMaterialsScreen() {
   const [isUploading, setIsUploading] = useState(false);
   const [isUploadingThumb, setIsUploadingThumb] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
+  const [reorderOpen, setReorderOpen] = useState(false);
+  const [reorderItems, setReorderItems] = useState([]);
+  const [reorderSaving, setReorderSaving] = useState(false);
+
+  const openReorder = async () => {
+    try {
+      const ep = selectedExam === 'agri' ? '/api/admin/materials' : `/api/admin/exam/materials?exam=${selectedExam}`;
+      const res = await apiFetch(ep, { token });
+      setReorderItems(Array.isArray(res?.materials) ? res.materials : []);
+      setReorderOpen(true);
+    } catch (err) {
+      Alert.alert('Error', err?.message || 'Failed to load materials for reordering');
+    }
+  };
+
+  const saveReorder = async (ordered) => {
+    try {
+      setReorderSaving(true);
+      await apiFetch('/api/admin/reorder', {
+        token,
+        method: 'POST',
+        body: {
+          exam: selectedExam,
+          type: 'materials',
+          items: ordered.map((it, idx) => ({ id: it.id, sortOrder: idx + 1 })),
+        },
+      });
+      setReorderOpen(false);
+      setRefreshTick((t) => t + 1);
+    } catch (err) {
+      Alert.alert('Error', err?.message || 'Failed to save order');
+    } finally {
+      setReorderSaving(false);
+    }
+  };
 
   const toggleMaterialStatus = async (item) => {
     const nextStatus = String(item.status || 'active').toLowerCase() === 'inactive' ? 'active' : 'inactive';
@@ -268,6 +304,14 @@ export default function AdminMaterialsScreen() {
                 />
               </View>
             )}
+            <View style={{ marginTop: 12, flexDirection: 'row', justifyContent: 'flex-end' }}>
+              <TouchableOpacity
+                onPress={openReorder}
+                style={{ backgroundColor: '#eef2ff', borderWidth: 1, borderColor: '#c7d2fe', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10 }}
+              >
+                <Text style={{ color: '#4338ca', fontWeight: '800', fontSize: 12.5 }}>↕️ Reorder Materials ({selectedExam.toUpperCase()})</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
 
@@ -361,6 +405,15 @@ export default function AdminMaterialsScreen() {
             setThumbnailUrl('');
             return created;
           }}
+        />
+
+        <ReorderModal
+          visible={reorderOpen}
+          title={`Reorder Materials (${selectedExam.toUpperCase()})`}
+          items={reorderItems}
+          saving={reorderSaving}
+          onClose={() => setReorderOpen(false)}
+          onSave={saveReorder}
         />
 
       </ScrollView>

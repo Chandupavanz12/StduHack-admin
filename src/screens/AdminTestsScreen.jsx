@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch } from '../api/client.js';
+import ReorderModal from '../components/ReorderModal.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 
 function format12hParts(d) {
@@ -47,6 +48,9 @@ export default function AdminTestsScreen() {
   const [tests, setTests] = useState([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [examFilter, setExamFilter] = useState('all');
+  const [reorderOpen, setReorderOpen] = useState(false);
+  const [reorderSaving, setReorderSaving] = useState(false);
 
   const [editingTest, setEditingTest] = useState(null);
   const [editForm, setEditForm] = useState({
@@ -218,9 +222,38 @@ export default function AdminTestsScreen() {
         <View style={styles.card}>
           <View style={styles.cardHeader}>
             <Text style={styles.cardTitle}>Tests</Text>
-            <TouchableOpacity style={styles.btnPrimarySmall} onPress={() => router.push('/admin/test-builder')}>
-              <Text style={styles.btnPrimarySmallText}>Add Test (Builder)</Text>
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+              <TouchableOpacity
+                style={{ backgroundColor: '#eef2ff', borderWidth: 1, borderColor: '#c7d2fe', paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8 }}
+                onPress={() => {
+                  if (examFilter === 'all') setExamFilter('agri');
+                  setReorderOpen(true);
+                }}
+              >
+                <Text style={{ color: '#4338ca', fontSize: 12, fontWeight: '800' }}>↕️ Reorder</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.btnPrimarySmall} onPress={() => router.push('/admin/test-builder')}>
+                <Text style={styles.btnPrimarySmallText}>Add Test (Builder)</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 6, paddingHorizontal: 16, paddingTop: 12, flexWrap: 'wrap' }}>
+            {['all', 'agri', 'puc', 'kcet', 'neet'].map((ex) => (
+              <TouchableOpacity
+                key={ex}
+                onPress={() => setExamFilter(ex)}
+                style={{
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                  borderRadius: 999,
+                  backgroundColor: examFilter === ex ? '#0f172a' : '#f1f5f9',
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '800', color: examFilter === ex ? '#fff' : '#475569' }}>
+                  {ex === 'all' ? 'All Exams' : ex.toUpperCase()}
+                </Text>
+              </TouchableOpacity>
+            ))}
           </View>
           <View style={styles.cardBody}>
             {!!error && (
@@ -235,10 +268,12 @@ export default function AdminTestsScreen() {
               <Text style={styles.emptyText}>No tests found.</Text>
             ) : (
               <View style={styles.list}>
-                {tests.map((t) => {
+                {tests
+                  .filter((t) => examFilter === 'all' || String(t.exam || 'agri').toLowerCase() === examFilter)
+                  .map((t) => {
                   const isEnded = t.testMode === 'live_proctored' && t.endTime && Date.now() > new Date(t.endTime).getTime();
                   return (
-                    <View key={t.id} style={styles.testItem}>
+                    <View key={t.uniqueId || `${t.exam || 'agri'}_${t.id}`} style={styles.testItem}>
                       <View style={styles.testInfo}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 4 }}>
                           <View
@@ -501,6 +536,35 @@ export default function AdminTestsScreen() {
             </View>
           </View>
         </Modal>
+
+        <ReorderModal
+          visible={reorderOpen}
+          title={`Reorder Tests (${(examFilter === 'all' ? 'agri' : examFilter).toUpperCase()})`}
+          items={tests.filter((t) => String(t.exam || 'agri').toLowerCase() === (examFilter === 'all' ? 'agri' : examFilter))}
+          saving={reorderSaving}
+          onClose={() => setReorderOpen(false)}
+          onSave={async (ordered) => {
+            const targetExam = examFilter === 'all' ? 'agri' : examFilter;
+            try {
+              setReorderSaving(true);
+              await apiFetch('/api/admin/reorder', {
+                token,
+                method: 'POST',
+                body: {
+                  exam: targetExam,
+                  type: 'tests',
+                  items: ordered.map((it, idx) => ({ id: it.id, sortOrder: idx + 1 })),
+                },
+              });
+              setReorderOpen(false);
+              load();
+            } catch (err) {
+              Alert.alert('Error', err?.message || 'Failed to save order');
+            } finally {
+              setReorderSaving(false);
+            }
+          }}
+        />
 
       </ScrollView>
     </SafeAreaView>

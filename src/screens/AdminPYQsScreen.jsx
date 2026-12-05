@@ -2,6 +2,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, Alert, Platform } from 'react-native';
 import AdminCRUDPage from '../components/AdminCRUDPage.jsx';
+import ReorderModal from '../components/ReorderModal.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { apiFetch, uploadFormDataWithProgress } from '../api/client.js';
 import * as DocumentPicker from 'expo-document-picker';
@@ -22,6 +23,41 @@ export default function AdminPYQsScreen() {
   const [accessType, setAccessType] = useState('paid');
   const [uploadState, setUploadState] = useState({ type: null, progress: 0 });
   const [refreshTick, setRefreshTick] = useState(0);
+  const [reorderOpen, setReorderOpen] = useState(false);
+  const [reorderItems, setReorderItems] = useState([]);
+  const [reorderSaving, setReorderSaving] = useState(false);
+
+  const openReorder = async () => {
+    try {
+      const ep = selectedExam === 'agri' ? '/api/admin/pyqs' : `/api/admin/exam/pyqs?exam=${selectedExam}`;
+      const res = await apiFetch(ep, { token });
+      setReorderItems(Array.isArray(res?.pyqs) ? res.pyqs : []);
+      setReorderOpen(true);
+    } catch (err) {
+      Alert.alert('Error', err?.message || 'Failed to load PYQs for reordering');
+    }
+  };
+
+  const saveReorder = async (ordered) => {
+    try {
+      setReorderSaving(true);
+      await apiFetch('/api/admin/reorder', {
+        token,
+        method: 'POST',
+        body: {
+          exam: selectedExam,
+          type: 'pyqs',
+          items: ordered.map((it, idx) => ({ id: it.id, sortOrder: idx + 1 })),
+        },
+      });
+      setReorderOpen(false);
+      setRefreshTick((t) => t + 1);
+    } catch (err) {
+      Alert.alert('Error', err?.message || 'Failed to save order');
+    } finally {
+      setReorderSaving(false);
+    }
+  };
 
   const togglePyqStatus = async (item) => {
     const nextStatus = String(item.status || 'active').toLowerCase() === 'inactive' ? 'active' : 'inactive';
@@ -193,6 +229,14 @@ export default function AdminPYQsScreen() {
                 <TextInput style={styles.input} value={pdfUrl} editable={false} />
               </View>
             )}
+            <View style={{ marginTop: 12, flexDirection: 'row', justifyContent: 'flex-end' }}>
+              <TouchableOpacity
+                onPress={openReorder}
+                style={{ backgroundColor: '#eef2ff', borderWidth: 1, borderColor: '#c7d2fe', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10 }}
+              >
+                <Text style={{ color: '#4338ca', fontWeight: '800', fontSize: 12.5 }}>↕️ Reorder PYQs ({selectedExam.toUpperCase()})</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
 
@@ -261,6 +305,15 @@ export default function AdminPYQsScreen() {
               return await apiFetch('/api/admin/pyqs', { token, method: 'POST', body: payload });
             }
           }}
+        />
+
+        <ReorderModal
+          visible={reorderOpen}
+          title={`Reorder PYQs (${selectedExam.toUpperCase()})`}
+          items={reorderItems}
+          saving={reorderSaving}
+          onClose={() => setReorderOpen(false)}
+          onSave={saveReorder}
         />
 
       </ScrollView>
