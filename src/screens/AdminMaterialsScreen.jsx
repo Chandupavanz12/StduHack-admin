@@ -257,8 +257,13 @@ export default function AdminMaterialsScreen() {
             {!!thumbnailUrl && (
               <View style={{ marginTop: 10, alignItems: 'flex-start' }}>
                 <Image
-                  source={{ uri: thumbnailUrl.startsWith('http') ? thumbnailUrl : `${API_BASE_URL}${thumbnailUrl}` }}
-                  style={{ width: 96, height: 96, borderRadius: 12, borderWidth: 1, borderColor: '#cbd5e1' }}
+                  source={{
+                    uri:
+                      thumbnailUrl.startsWith('http') || thumbnailUrl.startsWith('data:')
+                        ? thumbnailUrl
+                        : `${API_BASE_URL}${thumbnailUrl.startsWith('/') ? '' : '/'}${thumbnailUrl}`,
+                  }}
+                  style={{ width: 120, height: 90, borderRadius: 12, borderWidth: 1, borderColor: '#cbd5e1' }}
                   resizeMode="cover"
                 />
               </View>
@@ -275,22 +280,37 @@ export default function AdminMaterialsScreen() {
           fields={fields}
           renderItemActions={(item) => {
             const isInactive = String(item.status || 'active').toLowerCase() === 'inactive';
+            const rawThumb = item.thumbnailUrl || item.thumbnail_url || '';
+            const thumbUri = rawThumb
+              ? (String(rawThumb).startsWith('http') || String(rawThumb).startsWith('data:')
+                  ? rawThumb
+                  : `${API_BASE_URL}${String(rawThumb).startsWith('/') ? '' : '/'}${rawThumb}`)
+              : '';
             return (
-              <TouchableOpacity
-                onPress={() => toggleMaterialStatus(item)}
-                style={{
-                  backgroundColor: isInactive ? '#fef2f2' : '#ecfdf5',
-                  borderWidth: 1,
-                  borderColor: isInactive ? '#fecaca' : '#a7f3d0',
-                  paddingHorizontal: 10,
-                  paddingVertical: 6,
-                  borderRadius: 8,
-                }}
-              >
-                <Text style={{ fontSize: 12, fontWeight: '700', color: isInactive ? '#b91c1c' : '#059669' }}>
-                  {isInactive ? 'Inactive (Activate)' : 'Active (Deactivate)'}
-                </Text>
-              </TouchableOpacity>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                {!!thumbUri && (
+                  <Image
+                    source={{ uri: thumbUri }}
+                    style={{ width: 40, height: 40, borderRadius: 8, borderWidth: 1, borderColor: '#cbd5e1' }}
+                    resizeMode="cover"
+                  />
+                )}
+                <TouchableOpacity
+                  onPress={() => toggleMaterialStatus(item)}
+                  style={{
+                    backgroundColor: isInactive ? '#fef2f2' : '#ecfdf5',
+                    borderWidth: 1,
+                    borderColor: isInactive ? '#fecaca' : '#a7f3d0',
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                    borderRadius: 8,
+                  }}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: isInactive ? '#b91c1c' : '#059669' }}>
+                    {isInactive ? 'Inactive (Activate)' : 'Active (Deactivate)'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
             );
           }}
           initialForm={{
