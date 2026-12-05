@@ -1,10 +1,12 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, Alert, Image, Platform } from 'react-native';
 import AdminCRUDPage from '../components/AdminCRUDPage.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { apiFetch } from '../api/client.js';
+import { API_BASE_URL } from '../config/env.js';
 import * as DocumentPicker from 'expo-document-picker';
+import * as ImagePicker from 'expo-image-picker';
 
 const EXAM_SUBJECTS = {
   puc: ['Physics', 'Chemistry', 'Mathematics', 'Biology'],
@@ -18,9 +20,11 @@ export default function AdminMaterialsScreen() {
   const [selectedExam, setSelectedExam] = useState('agri'); // 'agri' | 'puc' | 'kcet' | 'neet'
   const [selectedSubject, setSelectedSubject] = useState('General');
   const [pdfUrl, setPdfUrl] = useState('');
+  const [thumbnailUrl, setThumbnailUrl] = useState('');
   const [accessType, setAccessType] = useState('free');
   const [uploadProgress, setUploadProgress] = useState(0);
   const [isUploading, setIsUploading] = useState(false);
+  const [isUploadingThumb, setIsUploadingThumb] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
 
   const toggleMaterialStatus = async (item) => {
@@ -81,6 +85,49 @@ export default function AdminMaterialsScreen() {
     } finally {
       setIsUploading(false);
       setTimeout(() => setUploadProgress(0), 1000);
+    }
+  };
+
+  const handleUploadThumbnail = async () => {
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('Permission Required', 'Please allow photo library access to upload a thumbnail.');
+        return;
+      }
+      const picked = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        quality: 0.8,
+      });
+      if (picked.canceled || !picked.assets || !picked.assets[0]) return;
+      const asset = picked.assets[0];
+      setIsUploadingThumb(true);
+
+      const formData = new FormData();
+      if (Platform.OS === 'web') {
+        const resp = await fetch(asset.uri);
+        const blob = await resp.blob();
+        formData.append('image', blob, asset.fileName || `thumb_${Date.now()}.jpg`);
+      } else {
+        formData.append('image', {
+          uri: asset.uri,
+          name: asset.fileName || `thumb_${Date.now()}.jpg`,
+          type: asset.mimeType || 'image/jpeg',
+        });
+      }
+
+      const res = await apiFetch('/api/admin/upload/specimen-image', {
+        token,
+        method: 'POST',
+        body: formData,
+      });
+      setThumbnailUrl(res?.url || res?.imageUrl || '');
+      Alert.alert('Success', 'Thumbnail uploaded successfully.');
+    } catch (err) {
+      Alert.alert('Upload Failed', err?.message || 'Failed to upload thumbnail image.');
+    } finally {
+      setIsUploadingThumb(false);
     }
   };
 
@@ -178,6 +225,36 @@ export default function AdminMaterialsScreen() {
                 <TextInput style={styles.input} value={pdfUrl} editable={false} />
               </View>
             )}
+
+            <Text style={[styles.label, { marginTop: 14 }]}>4. Thumbnail Image (Optional)</Text>
+            <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+              <TouchableOpacity
+                style={[styles.btnUpload, { flex: 1 }]}
+                onPress={handleUploadThumbnail}
+                disabled={isUploadingThumb}
+              >
+                <Text style={styles.btnUploadText}>
+                  {isUploadingThumb ? 'Uploading Thumbnail...' : thumbnailUrl ? 'Change Thumbnail Image' : 'Upload Thumbnail (Optional)'}
+                </Text>
+              </TouchableOpacity>
+              {!!thumbnailUrl && (
+                <TouchableOpacity
+                  onPress={() => setThumbnailUrl('')}
+                  style={{ backgroundColor: '#fee2e2', paddingHorizontal: 12, paddingVertical: 12, borderRadius: 8 }}
+                >
+                  <Text style={{ color: '#dc2626', fontWeight: '700', fontSize: 12 }}>Remove</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+            {!!thumbnailUrl && (
+              <View style={{ marginTop: 10, alignItems: 'flex-start' }}>
+                <Image
+                  source={{ uri: thumbnailUrl.startsWith('http') ? thumbnailUrl : `${API_BASE_URL}${thumbnailUrl}` }}
+                  style={{ width: 96, height: 96, borderRadius: 12, borderWidth: 1, borderColor: '#cbd5e1' }}
+                  resizeMode="cover"
+                />
+              </View>
+            )}
           </View>
         </View>
 
@@ -225,9 +302,10 @@ export default function AdminMaterialsScreen() {
             accessType: m.accessType || m.access_type || 'free',
           })}
           customCreateHandler={async (data) => {
+            let created;
             if (selectedExam !== 'agri') {
               // Store in PostgreSQL DB 1 (PUC) or DB 2 (KCET/NEET)
-              return await apiFetch('/api/admin/exam/materials', {
+              created = await apiFetch('/api/admin/exam/materials', {
                 token,
                 method: 'POST',
                 body: {
@@ -235,6 +313,7 @@ export default function AdminMaterialsScreen() {
                   subject: selectedSubject.toLowerCase(),
                   title: data.title,
                   pdf_url: pdfUrl || data.pdf_url,
+                  thumbnail_url: thumbnailUrl || null,
                   type: data.type || 'pdf',
                   is_free: (data.accessType || accessType) === 'free',
                 },
@@ -244,12 +323,15 @@ export default function AdminMaterialsScreen() {
               const payload = {
                 title: data.title,
                 pdf_url: pdfUrl || data.pdf_url,
+                thumbnailUrl: thumbnailUrl || null,
                 subject: data.subject || selectedSubject,
                 type: data.type || 'pdf',
                 access_type: data.accessType || accessType || 'free'
               };
-              return await apiFetch('/api/admin/materials', { token, method: 'POST', body: payload });
+              created = await apiFetch('/api/admin/materials', { token, method: 'POST', body: payload });
             }
+            setThumbnailUrl('');
+            return created;
           }}
         />
 
