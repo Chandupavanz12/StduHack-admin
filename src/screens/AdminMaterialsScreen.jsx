@@ -267,6 +267,7 @@ export default function AdminMaterialsScreen() {
                 value={pdfUrl}
                 onChangeText={setPdfUrl}
                 placeholder="Upload PDF above or paste PDF URL"
+                placeholderTextColor="#94a3b8"
               />
             </View>
 
@@ -320,7 +321,7 @@ export default function AdminMaterialsScreen() {
           title={`Materials (${selectedExam.toUpperCase()})`}
           apiEndpoint="materials"
           endpointPath={selectedExam === 'agri' ? 'materials' : `exam/materials?exam=${selectedExam}`}
-          deleteEndpointPath={selectedExam === 'agri' ? 'materials' : `exam/materials`}
+          deleteEndpointPath={selectedExam === 'agri' ? 'materials' : `exam/materials?exam=${selectedExam}`}
           fields={fields}
           renderItemActions={(item) => {
             const isInactive = String(item.status || 'active').toLowerCase() === 'inactive';

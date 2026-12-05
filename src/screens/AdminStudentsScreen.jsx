@@ -555,6 +555,7 @@ export default function AdminStudentsScreen() {
                   value={blockReason}
                   onChangeText={setBlockReason}
                   placeholder="Enter reason (shown to student when they try to login)"
+                  placeholderTextColor="#94a3b8"
                 />
                 <View style={styles.modalActions}>
                   <TouchableOpacity style={[styles.btnPrimary, { backgroundColor: '#dc2626' }]} onPress={handleBlockSubmit} disabled={busy}>

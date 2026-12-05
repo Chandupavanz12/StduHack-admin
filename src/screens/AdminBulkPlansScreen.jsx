@@ -264,12 +264,14 @@ export default function AdminBulkPlansScreen() {
             value={code}
             onChangeText={setCode}
             autoCapitalize="none"
+            placeholderTextColor="#94a3b8"
           />
           <TextInput
             style={styles.input}
             placeholder="Plan Name (e.g. PUC + KCET Custom Pack)"
             value={name}
             onChangeText={setName}
+            placeholderTextColor="#94a3b8"
           />
           <View style={styles.rowTwo}>
             <TextInput
@@ -278,6 +280,7 @@ export default function AdminBulkPlansScreen() {
               value={originalPriceRupees}
               onChangeText={setOriginalPriceRupees}
               keyboardType="numeric"
+              placeholderTextColor="#94a3b8"
             />
             <TextInput
               style={[styles.input, { flex: 1 }]}
@@ -285,6 +288,7 @@ export default function AdminBulkPlansScreen() {
               value={priceRupees}
               onChangeText={setPriceRupees}
               keyboardType="numeric"
+              placeholderTextColor="#94a3b8"
             />
             <TextInput
               style={[styles.input, { flex: 1 }]}
@@ -292,6 +296,7 @@ export default function AdminBulkPlansScreen() {
               value={durationDays}
               onChangeText={setDurationDays}
               keyboardType="numeric"
+              placeholderTextColor="#94a3b8"
             />
           </View>
           <TextInput
@@ -300,6 +305,7 @@ export default function AdminBulkPlansScreen() {
             value={featuresText}
             onChangeText={setFeaturesText}
             multiline
+            placeholderTextColor="#94a3b8"
           />
         </View>
 

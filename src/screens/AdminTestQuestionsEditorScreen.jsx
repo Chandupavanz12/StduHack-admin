@@ -1,6 +1,6 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, ActivityIndicator, Alert, Image } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, ActivityIndicator, Alert, Image, Platform } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { apiFetch } from '../api/client.js';
@@ -13,6 +13,7 @@ export default function AdminTestQuestionsEditorScreen() {
   const [test, setTest] = useState({ id: testId, title: 'Loading...' });
   const [questions, setQuestions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [adding, setAdding] = useState(false);
   const [error, setError] = useState('');
 
   const loadQuestions = async () => {
@@ -73,29 +74,55 @@ export default function AdminTestQuestionsEditorScreen() {
   };
 
   const deleteQuestion = (q) => {
+    const doDelete = async () => {
+      try {
+        await apiFetch(`/api/admin/tests/${testId}/questions/${q.id}`, { token, method: 'DELETE' });
+        setQuestions((prev) => prev.filter((item) => item.id !== q.id));
+      } catch (err) {
+        Alert.alert('Error', err?.message || 'Failed to delete question');
+      }
+    };
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      if (window.confirm('Are you sure you want to delete this question?')) doDelete();
+      return;
+    }
     Alert.alert('Delete', 'Are you sure you want to delete this question?', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: async () => {
-        try {
-          await apiFetch(`/api/admin/tests/${testId}/questions/${q.id}`, { token, method: 'DELETE' });
-          loadQuestions();
-        } catch (err) {
-          Alert.alert('Error', err?.message || 'Failed to delete question');
-        }
-      }}
+      { text: 'Delete', style: 'destructive', onPress: doDelete },
     ]);
   };
 
   const addQuestion = async () => {
+    if (adding) return;
     try {
-      await apiFetch(`/api/admin/tests/${testId}/questions`, {
+      setAdding(true);
+      const res = await apiFetch(`/api/admin/tests/${testId}/questions`, {
         token,
         method: 'POST',
         body: { questionText: 'New Question' }
       });
-      loadQuestions();
+      const newId = res?.questionId || res?.id;
+      if (newId) {
+        setQuestions((prev) => [
+          ...prev,
+          {
+            id: newId,
+            questionText: 'New Question',
+            imageUrl: '',
+            optionA: 'Option A',
+            optionB: 'Option B',
+            optionC: 'Option C',
+            optionD: 'Option D',
+            correctOption: 'A',
+          },
+        ]);
+      } else {
+        await loadQuestions();
+      }
     } catch (err) {
       Alert.alert('Error', err?.message || 'Failed to add question');
+    } finally {
+      setAdding(false);
     }
   };
 
@@ -121,8 +148,8 @@ export default function AdminTestQuestionsEditorScreen() {
               </TouchableOpacity>
               <Text style={styles.cardTitle} numberOfLines={1}>Questions</Text>
             </View>
-            <TouchableOpacity style={styles.btnPrimarySmall} onPress={addQuestion}>
-              <Text style={styles.btnPrimarySmallText}>+ Add Q</Text>
+            <TouchableOpacity style={[styles.btnPrimarySmall, adding && { opacity: 0.65 }]} onPress={addQuestion} disabled={adding}>
+              <Text style={styles.btnPrimarySmallText}>{adding ? 'Adding...' : '+ Add Q'}</Text>
             </TouchableOpacity>
           </View>
 
@@ -150,6 +177,8 @@ export default function AdminTestQuestionsEditorScreen() {
                     <TextInput
                       style={styles.input}
                       value={q.questionText || ''}
+                      placeholder="Enter question text..."
+                      placeholderTextColor="#94a3b8"
                       onChangeText={(v) => updateQuestionState(idx, { questionText: v })}
                       multiline
                     />
@@ -161,33 +190,36 @@ export default function AdminTestQuestionsEditorScreen() {
                     {!!q.uploadError && <Text style={styles.errorTextSmall}>{q.uploadError}</Text>}
                     {!!q.imageUrl && <Image source={{ uri: q.imageUrl }} style={styles.qImage} resizeMode="contain" />}
 
-                    <View style={styles.grid2}>
-                      <View style={styles.gridItem}>
-                        <Text style={styles.label}>Option A</Text>
-                        <TextInput style={styles.input} value={q.optionA || ''} onChangeText={(v) => updateQuestionState(idx, { optionA: v })} />
-                      </View>
-                      <View style={styles.gridItem}>
-                        <Text style={styles.label}>Option B</Text>
-                        <TextInput style={styles.input} value={q.optionB || ''} onChangeText={(v) => updateQuestionState(idx, { optionB: v })} />
-                      </View>
-                      <View style={styles.gridItem}>
-                        <Text style={styles.label}>Option C</Text>
-                        <TextInput style={styles.input} value={q.optionC || ''} onChangeText={(v) => updateQuestionState(idx, { optionC: v })} />
-                      </View>
-                      <View style={styles.gridItem}>
-                        <Text style={styles.label}>Option D</Text>
-                        <TextInput style={styles.input} value={q.optionD || ''} onChangeText={(v) => updateQuestionState(idx, { optionD: v })} />
-                      </View>
+                    <Text style={styles.label}>Options (1 per row — tap A/B/C/D to mark correct)</Text>
+                    <View style={styles.optionsCol}>
+                      {[
+                        { key: 'A', field: 'optionA' },
+                        { key: 'B', field: 'optionB' },
+                        { key: 'C', field: 'optionC' },
+                        { key: 'D', field: 'optionD' },
+                      ].map((opt) => {
+                        const isCorr = String(q.correctOption || 'A').toUpperCase() === opt.key;
+                        return (
+                          <View key={opt.key} style={styles.optionRow}>
+                            <TouchableOpacity
+                              onPress={() => updateQuestionState(idx, { correctOption: opt.key })}
+                              style={[styles.optBadge, isCorr && styles.optBadgeActive]}
+                            >
+                              <Text style={[styles.optBadgeText, isCorr && styles.optBadgeTextActive]}>
+                                {opt.key}{isCorr ? '✓' : ''}
+                              </Text>
+                            </TouchableOpacity>
+                            <TextInput
+                              style={[styles.input, { flex: 1 }]}
+                              value={q[opt.field] || ''}
+                              placeholder={`Option ${opt.key}`}
+                              placeholderTextColor="#94a3b8"
+                              onChangeText={(v) => updateQuestionState(idx, { [opt.field]: v })}
+                            />
+                          </View>
+                        );
+                      })}
                     </View>
-
-                    <Text style={styles.label}>Correct Option (A/B/C/D)</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={q.correctOption || 'A'}
-                      onChangeText={(v) => updateQuestionState(idx, { correctOption: v.toUpperCase() })}
-                      maxLength={1}
-                      autoCapitalize="characters"
-                    />
 
                     <View style={styles.qFooter}>
                       <View style={{ flex: 1 }}>
@@ -235,8 +267,12 @@ const styles = StyleSheet.create({
   btnUpload: { backgroundColor: '#e2e8f0', paddingVertical: 10, borderRadius: 8, alignItems: 'center', borderWidth: 1, borderColor: '#cbd5e1', borderStyle: 'dashed' },
   btnUploadText: { color: '#475569', fontSize: 12, fontWeight: '600' },
   qImage: { width: '100%', height: 150, marginTop: 12, borderRadius: 8, backgroundColor: '#fff', borderWidth: 1, borderColor: '#e2e8f0' },
-  grid2: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  gridItem: { minWidth: '45%', flex: 1 },
+  optionsCol: { gap: 10 },
+  optionRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  optBadge: { width: 42, height: 42, borderRadius: 10, backgroundColor: '#e2e8f0', alignItems: 'center', justifyContent: 'center' },
+  optBadgeActive: { backgroundColor: '#16a34a' },
+  optBadgeText: { fontSize: 13, fontWeight: '800', color: '#334155' },
+  optBadgeTextActive: { color: '#fff' },
   qFooter: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', marginTop: 16, borderTopWidth: 1, borderTopColor: '#e2e8f0', paddingTop: 16 },
   btnSave: { backgroundColor: '#2563eb', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 8 },
   btnSaveText: { color: '#fff', fontSize: 14, fontWeight: 'bold' },

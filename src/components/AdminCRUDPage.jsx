@@ -196,6 +196,7 @@ export default function AdminCRUDPage({
                     <TextInput
                       style={[styles.input, styles.textarea]}
                       placeholder={field.placeholder}
+                      placeholderTextColor="#94a3b8"
                       value={String(form[field.name] || '')}
                       onChangeText={(val) => updateForm(field, val)}
                       editable={!field.disabled}
@@ -233,6 +234,7 @@ export default function AdminCRUDPage({
                       <TextInput
                         style={styles.input}
                         placeholder={field.placeholder || 'Enter value...'}
+                        placeholderTextColor="#94a3b8"
                         value={String(form[field.name] || '')}
                         onChangeText={(val) => updateForm(field, val)}
                         editable={!field.disabled}
@@ -245,6 +247,7 @@ export default function AdminCRUDPage({
                       <TextInput
                         style={styles.input}
                         placeholder="File data (Base64/URL)"
+                        placeholderTextColor="#94a3b8"
                         value={String(form[field.name] || '')}
                         onChangeText={(val) => updateForm(field, val)}
                         editable={!field.disabled}
@@ -254,6 +257,7 @@ export default function AdminCRUDPage({
                     <TextInput
                       style={styles.input}
                       placeholder={field.placeholder}
+                      placeholderTextColor="#94a3b8"
                       value={String(form[field.name] || '')}
                       onChangeText={(val) => updateForm(field, val)}
                       editable={!field.disabled}
@@ -502,13 +506,11 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   itemRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    flexDirection: 'column',
+    gap: 12,
   },
   itemInfo: {
-    flex: 1,
-    marginRight: 16,
+    width: '100%',
   },
   itemTitle: {
     fontSize: 14,
@@ -536,6 +538,8 @@ const styles = StyleSheet.create({
   },
   itemActions: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
     gap: 8,
   },
   actionBtn: {

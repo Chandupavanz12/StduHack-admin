@@ -427,6 +427,7 @@ export default function AdminBannersScreen() {
                 placeholder="Leave blank for no navigation button"
                 value={popupCtaText}
                 onChangeText={setPopupCtaText}
+                placeholderTextColor="#94a3b8"
               />
 
               {!!popupCtaText.trim() && (
@@ -624,6 +625,7 @@ export default function AdminBannersScreen() {
               placeholder="e.g. Dream Big..."
               value={title}
               onChangeText={setTitle}
+              placeholderTextColor="#94a3b8"
             />
 
             <Text style={styles.fieldLabel}>4. Highlighted Golden Text</Text>
@@ -632,6 +634,7 @@ export default function AdminBannersScreen() {
               placeholder="e.g. Prepare Smart!"
               value={highlightText}
               onChangeText={setHighlightText}
+              placeholderTextColor="#94a3b8"
             />
 
             <Text style={styles.fieldLabel}>5. Subtitle</Text>
@@ -640,12 +643,14 @@ export default function AdminBannersScreen() {
               placeholder="e.g. Your Complete Exam Preparation Partner"
               value={subtitle}
               onChangeText={setSubtitle}
+              placeholderTextColor="#94a3b8"
             />
 
             <Text style={styles.fieldLabel}>6. Button Text</Text>
             <TextInput
               style={styles.input}
               placeholder="e.g. Explore Now >"
+              placeholderTextColor="#94a3b8"
               value={buttonText}
               onChangeText={setButtonText}
             />
@@ -731,6 +736,7 @@ export default function AdminBannersScreen() {
               placeholder="https://..."
               value={imageUrl}
               onChangeText={setImageUrl}
+              placeholderTextColor="#94a3b8"
             />
 
             <View style={styles.switchRow}>

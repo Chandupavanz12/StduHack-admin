@@ -109,6 +109,7 @@ export default function AdminSpecimensScreen() {
                   <TextInput
                     style={styles.input}
                     placeholder={`Option ${idx + 1}`}
+                    placeholderTextColor="#94a3b8"
                     value={opt}
                     onChangeText={(val) => {
                       const next = [...options];

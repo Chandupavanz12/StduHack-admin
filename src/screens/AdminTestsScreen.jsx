@@ -466,6 +466,7 @@ export default function AdminTestsScreen() {
                   value={reEnableStartStr}
                   onChangeText={setReEnableStartStr}
                   placeholder="2026-12-01 06:00"
+                  placeholderTextColor="#94a3b8"
                 />
                 {['AM', 'PM'].map((p) => (
                   <TouchableOpacity
@@ -484,6 +485,7 @@ export default function AdminTestsScreen() {
                   value={reEnableEndStr}
                   onChangeText={setReEnableEndStr}
                   placeholder="2026-12-01 07:00"
+                  placeholderTextColor="#94a3b8"
                 />
                 {['AM', 'PM'].map((p) => (
                   <TouchableOpacity

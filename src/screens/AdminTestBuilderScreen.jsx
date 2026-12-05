@@ -332,6 +332,7 @@ export default function AdminTestBuilderScreen() {
                     value={startTimeInput}
                     onChangeText={setStartTimeInput}
                     placeholder="2026-12-01 06:00"
+                    placeholderTextColor="#94a3b8"
                   />
                   {['AM', 'PM'].map((p) => (
                     <TouchableOpacity
@@ -355,6 +356,7 @@ export default function AdminTestBuilderScreen() {
                     value={endTimeInput}
                     onChangeText={setEndTimeInput}
                     placeholder="2026-12-01 07:00"
+                    placeholderTextColor="#94a3b8"
                   />
                   {['AM', 'PM'].map((p) => (
                     <TouchableOpacity
@@ -414,6 +416,7 @@ export default function AdminTestBuilderScreen() {
             placeholder={isAgri ? 'e.g. Agri Specimen Test 1' : `e.g. ${exam.toUpperCase()} ${subject} Mock Test 1`}
             value={title}
             onChangeText={setTitle}
+            placeholderTextColor="#94a3b8"
           />
 
           <View style={styles.row}>
@@ -476,7 +479,9 @@ export default function AdminTestBuilderScreen() {
               placeholder={isAgri ? 'Optional question notes' : 'Enter question description or problem statement'}
               multiline
               value={q.questionText}
-              onChangeText={(t) => updateQ(idx, { questionText: t })}
+              onChangeText={(t) =
+              placeholderTextColor="#94a3b8"
+            > updateQ(idx, { questionText: t })}
             />
 
             {/* 4 Options */}
@@ -497,6 +502,7 @@ export default function AdminTestBuilderScreen() {
                   <TextInput
                     style={[styles.input, styles.optionInput]}
                     placeholder={`Option ${optionLetter}`}
+                    placeholderTextColor="#94a3b8"
                     value={opt}
                     onChangeText={(t) => {
                       const next = [...q.options];

@@ -249,6 +249,7 @@ export default function AdminCouponsScreen() {
             placeholder="e.g. Early Bird 25% Off"
             value={name}
             onChangeText={setName}
+            placeholderTextColor="#94a3b8"
           />
 
           <Text style={styles.label}>Coupon Code</Text>
@@ -257,7 +258,9 @@ export default function AdminCouponsScreen() {
             placeholder="e.g. STUDY25"
             autoCapitalize="characters"
             value={code}
-            onChangeText={(v) => setCode(v.toUpperCase().replace(/\s+/g, ''))}
+            onChangeText={(v) =
+            placeholderTextColor="#94a3b8"
+          > setCode(v.toUpperCase().replace(/\s+/g, ''))}
           />
 
           <Text style={styles.label}>Discount Type</Text>
@@ -291,6 +294,7 @@ export default function AdminCouponsScreen() {
                 value={discountValue}
                 onChangeText={setDiscountValue}
                 placeholder={discountType === 'percentage' ? '20' : '100'}
+                placeholderTextColor="#94a3b8"
               />
             </View>
             <View style={{ flex: 1 }}>
@@ -301,6 +305,7 @@ export default function AdminCouponsScreen() {
                 value={maxUses}
                 onChangeText={setMaxUses}
                 placeholder="e.g. 2"
+                placeholderTextColor="#94a3b8"
               />
             </View>
           </View>
@@ -312,6 +317,7 @@ export default function AdminCouponsScreen() {
               value={validUntilStr}
               onChangeText={setValidUntilStr}
               placeholder="2026-12-10 11:59"
+              placeholderTextColor="#94a3b8"
             />
             {['AM', 'PM'].map((p) => (
               <TouchableOpacity
@@ -370,6 +376,7 @@ export default function AdminCouponsScreen() {
                 placeholder="🔍 Search student by name or email..."
                 value={studentSearch}
                 onChangeText={setStudentSearch}
+                placeholderTextColor="#94a3b8"
               />
               <ScrollView style={styles.scrollPicker} nestedScrollEnabled>
                 {filteredStudents.length === 0 ? (
@@ -423,6 +430,7 @@ export default function AdminCouponsScreen() {
                 placeholder="🔍 Search plan..."
                 value={planSearch}
                 onChangeText={setPlanSearch}
+                placeholderTextColor="#94a3b8"
               />
               <ScrollView style={styles.scrollPicker} nestedScrollEnabled>
                 {filteredPlans.length === 0 ? (

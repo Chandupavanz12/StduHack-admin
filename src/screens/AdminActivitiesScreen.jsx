@@ -323,12 +323,14 @@ export default function AdminActivitiesScreen() {
             placeholder="Package Name (e.g. Passing Package, Scoring Package)"
             value={title}
             onChangeText={setTitle}
+            placeholderTextColor="#94a3b8"
           />
           <TextInput
             style={styles.input}
             placeholder="Short Subtitle (e.g. Ensure your pass with complete prep)"
             value={subtitle}
             onChangeText={setSubtitle}
+            placeholderTextColor="#94a3b8"
           />
           <TextInput
             style={[styles.input, { minHeight: 74, textAlignVertical: 'top' }]}
@@ -336,6 +338,7 @@ export default function AdminActivitiesScreen() {
             value={benefitsText}
             onChangeText={setBenefitsText}
             multiline
+            placeholderTextColor="#94a3b8"
           />
 
           <Text style={styles.subLabel}>Access &amp; Pricing Mode</Text>
@@ -361,6 +364,7 @@ export default function AdminActivitiesScreen() {
                 value={originalPriceRupees}
                 onChangeText={setOriginalPriceRupees}
                 keyboardType="numeric"
+                placeholderTextColor="#94a3b8"
               />
               <TextInput
                 style={[styles.input, { flex: 1 }]}
@@ -368,6 +372,7 @@ export default function AdminActivitiesScreen() {
                 value={priceRupees}
                 onChangeText={setPriceRupees}
                 keyboardType="numeric"
+                placeholderTextColor="#94a3b8"
               />
               <TextInput
                 style={[styles.input, { flex: 0.7 }]}
@@ -375,6 +380,7 @@ export default function AdminActivitiesScreen() {
                 value={durationDays}
                 onChangeText={setDurationDays}
                 keyboardType="numeric"
+                placeholderTextColor="#94a3b8"
               />
             </View>
           )}
@@ -422,6 +428,7 @@ export default function AdminActivitiesScreen() {
             placeholder="Content Title (e.g. Chapter 1-5 Passing Notes)"
             value={itemTitle}
             onChangeText={setItemTitle}
+            placeholderTextColor="#94a3b8"
           />
 
           {(itemType === 'materials' || itemType === 'pyqs') && (
@@ -441,6 +448,7 @@ export default function AdminActivitiesScreen() {
                 value={itemUrl}
                 onChangeText={setItemUrl}
                 autoCapitalize="none"
+                placeholderTextColor="#94a3b8"
               />
             </View>
           )}
@@ -452,6 +460,7 @@ export default function AdminActivitiesScreen() {
               value={itemUrl}
               onChangeText={setItemUrl}
               autoCapitalize="none"
+              placeholderTextColor="#94a3b8"
             />
           )}
 

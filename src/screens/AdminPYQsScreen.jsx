@@ -1,11 +1,11 @@
-import { SafeAreaView } from 'react-native-safe-area-context';
+import * as DocumentPicker from 'expo-document-picker';
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, Alert, Platform } from 'react-native';
+import { Alert, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { apiFetch, uploadFormDataWithProgress } from '../api/client.js';
 import AdminCRUDPage from '../components/AdminCRUDPage.jsx';
 import ReorderModal from '../components/ReorderModal.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
-import { apiFetch, uploadFormDataWithProgress } from '../api/client.js';
-import * as DocumentPicker from 'expo-document-picker';
 
 const EXAM_SUBJECTS = {
   puc: ['Physics', 'Chemistry', 'Mathematics', 'Biology'],
@@ -89,7 +89,7 @@ export default function AdminPYQsScreen() {
       });
 
       if (result.canceled || !result.assets || result.assets.length === 0) return;
-      
+
       const file = result.assets[0];
       setUploadState({ type, progress: 1 });
 
@@ -130,31 +130,31 @@ export default function AdminPYQsScreen() {
 
   const fields = isAgri
     ? [
-        { name: 'centre_name', label: 'Exam Centre (Agri Only)', type: 'text', placeholder: 'Enter centre name' },
-        { name: 'year', label: 'Year', type: 'text', placeholder: 'e.g. 2025' },
-        { name: 'title', label: 'Title', type: 'text' },
-        { name: 'subject', label: 'Subject', type: 'text' },
-        { name: 'accessType', label: 'Access (free/paid)', type: 'text', placeholder: 'free or paid' },
-      ]
+      { name: 'centre_name', label: 'Exam Centre (Agri Only)', type: 'text', placeholder: 'Enter centre name' },
+      { name: 'year', label: 'Year', type: 'text', placeholder: 'e.g. 2025' },
+      { name: 'title', label: 'Title', type: 'text' },
+      { name: 'subject', label: 'Subject', type: 'text' },
+      { name: 'accessType', label: 'Access (free/paid)', type: 'text', placeholder: 'free or paid' },
+    ]
     : [
-        { name: 'title', label: 'Title', type: 'text', placeholder: 'e.g. KCET 2024 Physics Paper' },
-        { name: 'year', label: 'Year', type: 'text', placeholder: 'e.g. 2024' },
-        { name: 'accessType', label: 'Access (free/paid)', type: 'text', placeholder: 'free or paid' },
-      ];
+      { name: 'title', label: 'Title', type: 'text', placeholder: 'e.g. KCET 2024 Physics Paper' },
+      { name: 'year', label: 'Year', type: 'text', placeholder: 'e.g. 2024' },
+      { name: 'accessType', label: 'Access (free/paid)', type: 'text', placeholder: 'free or paid' },
+    ];
 
   const subjectsForExam = EXAM_SUBJECTS[selectedExam] || ['General'];
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.container}>
-        
+
         {/* Upload Card */}
         <View style={styles.card}>
           <View style={styles.cardHeader}>
             <Text style={styles.cardTitle}>Upload Previous Year Papers</Text>
           </View>
           <View style={styles.cardBody}>
-            
+
             {/* Target Exam */}
             <Text style={styles.label}>1. Target Exam</Text>
             <View style={styles.examRow}>
@@ -245,7 +245,7 @@ export default function AdminPYQsScreen() {
           title={`PYQs (${selectedExam.toUpperCase()})`}
           apiEndpoint="pyqs"
           endpointPath={isAgri ? 'pyqs' : `exam/pyqs?exam=${selectedExam}`}
-          deleteEndpointPath={isAgri ? 'pyqs' : `exam/pyqs`}
+          deleteEndpointPath={isAgri ? 'pyqs' : `exam/pyqs?exam=${selectedExam}`}
           fields={fields}
           renderItemActions={(item) => {
             const isInactive = String(item.status || 'active').toLowerCase() === 'inactive';

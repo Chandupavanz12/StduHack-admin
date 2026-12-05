@@ -125,6 +125,7 @@ export default function AdminFeedbackScreen() {
                           multiline
                           value={replyText}
                           onChangeText={setReplyText}
+                          placeholderTextColor="#94a3b8"
                         />
                         <TouchableOpacity
                           style={styles.btnReplySubmit}
