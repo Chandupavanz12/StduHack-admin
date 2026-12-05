@@ -258,9 +258,8 @@ export default function AdminCouponsScreen() {
             placeholder="e.g. STUDY25"
             autoCapitalize="characters"
             value={code}
-            onChangeText={(v) =
             placeholderTextColor="#94a3b8"
-          > setCode(v.toUpperCase().replace(/\s+/g, ''))}
+            onChangeText={(v) => setCode(v.toUpperCase().replace(/\s+/g, ''))}
           />
 
           <Text style={styles.label}>Discount Type</Text>

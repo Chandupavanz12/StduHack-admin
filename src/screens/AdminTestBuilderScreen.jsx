@@ -479,9 +479,8 @@ export default function AdminTestBuilderScreen() {
               placeholder={isAgri ? 'Optional question notes' : 'Enter question description or problem statement'}
               multiline
               value={q.questionText}
-              onChangeText={(t) =
               placeholderTextColor="#94a3b8"
-            > updateQ(idx, { questionText: t })}
+              onChangeText={(t) => updateQ(idx, { questionText: t })}
             />
 
             {/* 4 Options */}
