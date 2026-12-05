@@ -63,11 +63,16 @@ export default function AdminMaterialsScreen() {
       setUploadProgress(50);
 
       const formData = new FormData();
-      formData.append('file', {
-        uri: file.uri,
-        name: file.name,
-        type: file.mimeType || 'application/pdf',
-      });
+      if (Platform.OS === 'web') {
+        const blob = file.file || (await (await fetch(file.uri)).blob());
+        formData.append('file', blob, file.name || `material_${Date.now()}.pdf`);
+      } else {
+        formData.append('file', {
+          uri: file.uri,
+          name: file.name || `material_${Date.now()}.pdf`,
+          type: file.mimeType || 'application/pdf',
+        });
+      }
 
       const endpoint = accessType === 'paid' ? '/api/admin/upload/material-private' : '/api/admin/upload/material-pdf';
       const res = await apiFetch(endpoint, {
@@ -108,9 +113,9 @@ export default function AdminMaterialsScreen() {
       if (Platform.OS === 'web') {
         const resp = await fetch(asset.uri);
         const blob = await resp.blob();
-        formData.append('image', blob, asset.fileName || `thumb_${Date.now()}.jpg`);
+        formData.append('file', blob, asset.fileName || `thumb_${Date.now()}.jpg`);
       } else {
-        formData.append('image', {
+        formData.append('file', {
           uri: asset.uri,
           name: asset.fileName || `thumb_${Date.now()}.jpg`,
           type: asset.mimeType || 'image/jpeg',
@@ -219,12 +224,15 @@ export default function AdminMaterialsScreen() {
               </View>
             )}
 
-            {!!pdfUrl && (
-              <View style={styles.resultBox}>
-                <Text style={styles.label}>Uploaded File Reference:</Text>
-                <TextInput style={styles.input} value={pdfUrl} editable={false} />
-              </View>
-            )}
+            <View style={styles.resultBox}>
+              <Text style={styles.label}>PDF URL / Uploaded Reference:</Text>
+              <TextInput
+                style={styles.input}
+                value={pdfUrl}
+                onChangeText={setPdfUrl}
+                placeholder="Upload PDF above or paste PDF URL"
+              />
+            </View>
 
             <Text style={[styles.label, { marginTop: 14 }]}>4. Thumbnail Image (Optional)</Text>
             <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>

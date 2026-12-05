@@ -1,6 +1,6 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, Alert, Platform } from 'react-native';
 import AdminCRUDPage from '../components/AdminCRUDPage.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { apiFetch } from '../api/client.js';
@@ -58,11 +58,16 @@ export default function AdminPYQsScreen() {
       setUploadState({ type, progress: 50 });
 
       const formData = new FormData();
-      formData.append('file', {
-        uri: file.uri,
-        name: file.name,
-        type: file.mimeType || 'application/pdf',
-      });
+      if (Platform.OS === 'web') {
+        const blob = file.file || (await (await fetch(file.uri)).blob());
+        formData.append('file', blob, file.name || `pyq_${Date.now()}.pdf`);
+      } else {
+        formData.append('file', {
+          uri: file.uri,
+          name: file.name || `pyq_${Date.now()}.pdf`,
+          type: file.mimeType || 'application/pdf',
+        });
+      }
 
       const endpoint = accessType === 'paid' ? '/api/admin/upload/pyq-pdf' : '/api/admin/upload/pyq-public';
       const res = await apiFetch(endpoint, {
