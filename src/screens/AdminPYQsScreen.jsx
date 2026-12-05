@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, Alert, Platform } from 'react-native';
 import AdminCRUDPage from '../components/AdminCRUDPage.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
-import { apiFetch } from '../api/client.js';
+import { apiFetch, uploadFormDataWithProgress } from '../api/client.js';
 import * as DocumentPicker from 'expo-document-picker';
 
 const EXAM_SUBJECTS = {
@@ -49,13 +49,13 @@ export default function AdminPYQsScreen() {
     try {
       const result = await DocumentPicker.getDocumentAsync({
         type: 'application/pdf',
-        copyToCacheDirectory: true,
+        copyToCacheDirectory: Platform.OS !== 'web',
       });
 
       if (result.canceled || !result.assets || result.assets.length === 0) return;
       
       const file = result.assets[0];
-      setUploadState({ type, progress: 50 });
+      setUploadState({ type, progress: 1 });
 
       const formData = new FormData();
       if (Platform.OS === 'web') {
@@ -70,10 +70,10 @@ export default function AdminPYQsScreen() {
       }
 
       const endpoint = accessType === 'paid' ? '/api/admin/upload/pyq-pdf' : '/api/admin/upload/pyq-public';
-      const res = await apiFetch(endpoint, {
+      const res = await uploadFormDataWithProgress(endpoint, {
         token,
-        method: 'POST',
-        body: formData,
+        formData,
+        onProgress: (pct) => setUploadState({ type, progress: pct }),
       });
 
       const url = res?.url || res?.ref || '';

@@ -1,12 +1,12 @@
-import { SafeAreaView } from 'react-native-safe-area-context';
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, Alert, Image, Platform } from 'react-native';
-import AdminCRUDPage from '../components/AdminCRUDPage.jsx';
-import { useAuth } from '../contexts/AuthContext.jsx';
-import { apiFetch } from '../api/client.js';
-import { API_BASE_URL } from '../config/env.js';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
+import React, { useState } from 'react';
+import { Alert, Image, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { apiFetch, uploadFormDataWithProgress } from '../api/client.js';
+import AdminCRUDPage from '../components/AdminCRUDPage.jsx';
+import { API_BASE_URL } from '../config/env.js';
+import { useAuth } from '../contexts/AuthContext.jsx';
 
 const EXAM_SUBJECTS = {
   puc: ['Physics', 'Chemistry', 'Mathematics', 'Biology'],
@@ -53,14 +53,14 @@ export default function AdminMaterialsScreen() {
     try {
       const result = await DocumentPicker.getDocumentAsync({
         type: 'application/pdf',
-        copyToCacheDirectory: true,
+        copyToCacheDirectory: Platform.OS !== 'web',
       });
 
       if (result.canceled || !result.assets || result.assets.length === 0) return;
-      
+
       const file = result.assets[0];
       setIsUploading(true);
-      setUploadProgress(50);
+      setUploadProgress(1);
 
       const formData = new FormData();
       if (Platform.OS === 'web') {
@@ -75,10 +75,10 @@ export default function AdminMaterialsScreen() {
       }
 
       const endpoint = accessType === 'paid' ? '/api/admin/upload/material-private' : '/api/admin/upload/material-pdf';
-      const res = await apiFetch(endpoint, {
+      const res = await uploadFormDataWithProgress(endpoint, {
         token,
-        method: 'POST',
-        body: formData,
+        formData,
+        onProgress: (pct) => setUploadProgress(pct),
       });
 
       setPdfUrl(res?.url || res?.ref || '');
@@ -148,14 +148,14 @@ export default function AdminMaterialsScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.container}>
-        
+
         {/* Upload Card */}
         <View style={styles.card}>
           <View style={styles.cardHeader}>
             <Text style={styles.cardTitle}>Upload Study Material</Text>
           </View>
           <View style={styles.cardBody}>
-            
+
             {/* Target Exam Selector */}
             <Text style={styles.label}>1. Target Exam</Text>
             <View style={styles.examRow}>
