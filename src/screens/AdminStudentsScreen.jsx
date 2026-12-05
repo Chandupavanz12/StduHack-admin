@@ -220,11 +220,14 @@ export default function AdminStudentsScreen() {
     let matchPlan = true;
     if (filterPlan !== 'All') {
       const pStat = String(s.premiumStatus || '').toLowerCase();
-      if (filterPlan === 'free') matchPlan = pStat.includes('free');
-      else if (filterPlan === 'combo') matchPlan = pStat.includes('combo');
-      else if (filterPlan === 'pyq') matchPlan = pStat.includes('pyq');
-      else if (filterPlan === 'materials') matchPlan = pStat.includes('materials');
-      else matchPlan = pStat.includes(filterPlan);
+      const keys = Array.isArray(s.activePlanKeys) ? s.activePlanKeys.map((k) => String(k).toLowerCase()) : [];
+      if (filterPlan === 'free') {
+        matchPlan = pStat === 'free';
+      } else {
+        const target = String(filterPlan).toLowerCase();
+        const targetCode = target.includes(':') ? target.split(':')[1] : target;
+        matchPlan = keys.includes(target) || (targetCode ? keys.some((k) => k.endsWith(`:${targetCode}`)) : false);
+      }
     }
     const matchOnline = !onlyOnline || Boolean(s.isOnline);
     return matchSearch && matchYear && matchPlan && matchOnline;
@@ -260,9 +263,22 @@ export default function AdminStudentsScreen() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
             <View style={styles.filterRow}>
               <Text style={styles.filterLabel}>Plan:</Text>
-              {['All', 'free', 'combo', 'pyq', 'materials'].map(p => (
-                <TouchableOpacity key={'pl' + p} style={[styles.filterChip, filterPlan === p && styles.filterChipActive]} onPress={() => setFilterPlan(p)}>
-                  <Text style={[styles.filterChipText, filterPlan === p && styles.filterChipTextActive]}>{p.toUpperCase()}</Text>
+              {[
+                { key: 'All', label: 'ALL' },
+                { key: 'free', label: 'FREE' },
+                ...adminPlans.map((p) => ({
+                  key: p.key || `${String(p.exam || '').toLowerCase()}:${String(p.planCode || p.planId || '').toLowerCase()}`,
+                  label: p.label || `${String(p.exam || '').toUpperCase()} • ${p.planCode || p.planId}`,
+                })),
+              ].map((opt) => (
+                <TouchableOpacity
+                  key={'pl_' + opt.key}
+                  style={[styles.filterChip, filterPlan === opt.key && styles.filterChipActive]}
+                  onPress={() => setFilterPlan(opt.key)}
+                >
+                  <Text style={[styles.filterChipText, filterPlan === opt.key && styles.filterChipTextActive]}>
+                    {opt.label}
+                  </Text>
                 </TouchableOpacity>
               ))}
             </View>
