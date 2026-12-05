@@ -72,6 +72,12 @@ export default function AdminPlansScreen() {
   const fields = [
     { name: 'code', label: 'Plan Code', type: 'text', placeholder: 'e.g. kcet_full_access, puc_tests' },
     { name: 'name', label: 'Plan Name', type: 'text', placeholder: 'e.g. KCET Mock Series 2026' },
+    {
+      name: 'accessModule',
+      label: 'Access Content Unlocked by Plan',
+      type: 'chips',
+      options: AVAILABLE_MODULES.map((m) => ({ value: m.id, label: m.label })),
+    },
     { name: 'originalPriceRupees', label: 'Other Price / MRP (Slashed ₹, optional)', type: 'number', placeholder: 'e.g. 999' },
     { name: 'priceRupees', label: 'Our Price (₹)', type: 'number', placeholder: 'e.g. 499' },
     { name: 'durationDays', label: 'Validity in Days', type: 'number', placeholder: 'e.g. 365' },
@@ -198,6 +204,7 @@ export default function AdminPlansScreen() {
           initialForm={{
             code: '',
             name: '',
+            accessModule: accessModule || 'all',
             originalPriceRupees: 0,
             priceRupees: 0,
             durationDays: 365,
@@ -211,10 +218,18 @@ export default function AdminPlansScreen() {
               : typeof rawFeat === 'string'
                 ? JSON.parse(rawFeat || '[]')
                 : [];
+            const rawMods = Array.isArray(p.access_modules)
+              ? p.access_modules
+              : typeof p.access_modules === 'string'
+                ? (() => { try { return JSON.parse(p.access_modules); } catch { return [p.access_modules]; } })()
+                : ['all'];
+            const firstMod = String(rawMods[0] || 'all').toLowerCase().trim();
+            const modObj = AVAILABLE_MODULES.find((m) => m.id === firstMod);
 
             return {
               id: p.id,
               title: p.name,
+              subject: modObj ? modObj.label : `Access: ${firstMod}`,
               code: p.code,
               name: p.name,
               originalPriceRupees: Number(p.originalPricePaise || p.original_price_paise || 0) / 100,
@@ -222,13 +237,12 @@ export default function AdminPlansScreen() {
               durationDays: p.durationDays || p.duration_days,
               featuresText: featArr.join('\n'),
               status: p.status,
-              accessModule: Array.isArray(p.access_modules) ? p.access_modules.join(', ') : (p.access_modules || 'all'),
+              accessModule: firstMod || 'all',
             };
           }}
           onEdit={(item) => {
-            if (item.accessModule) {
-              setAccessModule(item.accessModule.includes('all') ? 'all' : item.accessModule.split(',')[0].trim());
-            }
+            const mod = String(item.accessModule || 'all').split(',')[0].trim() || 'all';
+            setAccessModule(mod);
           }}
           customCreateHandler={async (f) => {
             // Parse custom features entered by admin line by line or comma-separated
@@ -236,6 +250,7 @@ export default function AdminPlansScreen() {
               .split(/\r?\n|,/)
               .map((s) => s.trim())
               .filter(Boolean);
+            const selectedMod = String(f.accessModule || accessModule || 'all').trim().toLowerCase() || 'all';
 
             if (selectedExam !== 'agri') {
               // Neon PostgreSQL (PUC, KCET, NEET, Global)
@@ -249,7 +264,7 @@ export default function AdminPlansScreen() {
                   price_paise: Math.round(Number(f.priceRupees || 0) * 100),
                   original_price_paise: Math.round(Number(f.originalPriceRupees || 0) * 100),
                   duration_days: Number(f.durationDays || 365),
-                  access_modules: accessModule === 'all' ? ['all'] : [accessModule],
+                  access_modules: [selectedMod],
                   target_exams: selectedExam === 'global' ? globalCoveredExams : [selectedExam],
                   features: customFeat,
                 },
@@ -263,7 +278,9 @@ export default function AdminPlansScreen() {
                   code: f.code,
                   name: f.name,
                   pricePaise: Math.round(Number(f.priceRupees || 0) * 100),
+                  originalPricePaise: Math.round(Number(f.originalPriceRupees || 0) * 100),
                   durationDays: Number(f.durationDays || 365),
+                  access_modules: [selectedMod],
                   features: customFeat,
                   status: String(f.status || 'active'),
                   isFree: false,
@@ -276,6 +293,7 @@ export default function AdminPlansScreen() {
               .split(/\r?\n|,/)
               .map((s) => s.trim())
               .filter(Boolean);
+            const selectedMod = String(f.accessModule || accessModule || 'all').trim().toLowerCase() || 'all';
 
             if (selectedExam !== 'agri') {
               return await apiFetch(`/api/admin/exam/plans/${id}?exam=${selectedExam}`, {
@@ -288,7 +306,7 @@ export default function AdminPlansScreen() {
                   price_paise: Math.round(Number(f.priceRupees || 0) * 100),
                   original_price_paise: Math.round(Number(f.originalPriceRupees || 0) * 100),
                   duration_days: Number(f.durationDays || 365),
-                  access_modules: accessModule === 'all' ? ['all'] : [accessModule],
+                  access_modules: [selectedMod],
                   target_exams: selectedExam === 'global' ? globalCoveredExams : [selectedExam],
                   features: customFeat,
                   status: String(f.status || 'active'),
@@ -302,7 +320,9 @@ export default function AdminPlansScreen() {
                   code: f.code,
                   name: f.name,
                   pricePaise: Math.round(Number(f.priceRupees || 0) * 100),
+                  originalPricePaise: Math.round(Number(f.originalPriceRupees || 0) * 100),
                   durationDays: Number(f.durationDays || 365),
+                  access_modules: [selectedMod],
                   features: customFeat,
                   status: String(f.status || 'active'),
                 },

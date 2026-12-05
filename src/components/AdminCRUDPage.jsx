@@ -202,6 +202,32 @@ export default function AdminCRUDPage({
                       multiline
                       numberOfLines={3}
                     />
+                  ) : field.type === 'chips' && Array.isArray(field.options) ? (
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                      {field.options.map((opt) => {
+                        const val = String(form[field.name] || opt.value || '');
+                        const selected = String(form[field.name] || '') === String(opt.value);
+                        return (
+                          <TouchableOpacity
+                            key={opt.value}
+                            style={{
+                              paddingHorizontal: 12,
+                              paddingVertical: 8,
+                              borderRadius: 10,
+                              borderWidth: 1.5,
+                              borderColor: selected ? '#4f46e5' : '#cbd5e1',
+                              backgroundColor: selected ? '#eef2ff' : '#f8fafc',
+                            }}
+                            onPress={() => updateForm(field, opt.value)}
+                            activeOpacity={0.75}
+                          >
+                            <Text style={{ fontSize: 12.5, fontWeight: '700', color: selected ? '#4f46e5' : '#475569' }}>
+                              {opt.label}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
                   ) : field.type === 'select' ? (
                     <View style={styles.selectFallback}>
                       <TextInput
