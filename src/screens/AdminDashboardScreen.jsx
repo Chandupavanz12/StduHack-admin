@@ -22,6 +22,7 @@ const MANAGE_LINKS = [
   { to: '/admin/payments', icon: '💰', label: 'Payments', desc: 'Revenue & Transaction Logs' },
   { to: '/admin/feedback', icon: '💬', label: 'Feedback', desc: 'Student Communications' },
   { to: '/admin/notifications', icon: '🔔', label: 'Broadcast', desc: 'Global Announcements' },
+  { to: '/admin/kea-notifications', icon: '🎓', label: 'KEA Notifications', desc: 'Live UGCET 2027 Updates & Tracker' },
   { to: '/admin/social-media', icon: '🌐', label: 'Social Media', desc: 'WhatsApp, Instagram & YouTube Links' },
   { to: '/admin/results', icon: '🏆', label: 'Results', desc: 'Student Performance' },
   { to: '/admin/settings', icon: '⚙️', label: 'Settings', desc: 'Global configuration' },

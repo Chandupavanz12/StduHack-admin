@@ -16,28 +16,29 @@ export default function AdminStudentsScreen() {
   const [filterPlan, setFilterPlan] = useState('All');
   const [onlyOnline, setOnlyOnline] = useState(false);
 
-  const plans = [
-    { code: 'puc', label: '📄 PUC (Class 12) Plan', exam: 'puc' },
-    { code: 'kcet', label: '🎯 KCET Preparation Plan', exam: 'kcet' },
-    { code: 'neet', label: '🩺 NEET Preparation Plan', exam: 'neet' },
-    { code: 'combo', label: '🌱 Agri Practical Combo (All Access)', exam: 'agri' },
-    { code: 'pyq', label: '📑 Agri Practical PYQ Plan', exam: 'agri' },
-    { code: 'materials', label: '📚 Agri Practical Notes Plan', exam: 'agri' },
-  ];
+  const [adminPlans, setAdminPlans] = useState([]);
+  const [planExamFilter, setPlanExamFilter] = useState('all');
 
   const [modal, setModal] = useState(null);
   const [activeStudent, setActiveStudent] = useState(null);
   const [editForm, setEditForm] = useState({ name: '', email: '', password: '' });
-  const [selectedPlanCode, setSelectedPlanCode] = useState('combo');
+  const [selectedPlan, setSelectedPlan] = useState(null);
+  const [blockReason, setBlockReason] = useState('');
   const [busy, setBusy] = useState(false);
 
   const fetchStudents = async () => {
     try {
       if (!STUDENTS_CLIENT_CACHE) setLoading(true);
-      const res = await apiFetch('/api/admin/students', { token });
+      const [res, pRes] = await Promise.all([
+        apiFetch('/api/admin/students', { token }),
+        apiFetch('/api/admin/coupons/plans-catalog', { token }).catch(() => ({ plans: [] })),
+      ]);
       const list = res?.students || [];
       STUDENTS_CLIENT_CACHE = list;
       setStudents(list);
+      if (Array.isArray(pRes?.plans)) {
+        setAdminPlans(pRes.plans);
+      }
     } catch (err) {
       if (!STUDENTS_CLIENT_CACHE) setMessage(err?.message || 'Failed to fetch students.');
     } finally {
@@ -57,8 +58,50 @@ export default function AdminStudentsScreen() {
 
   const openPlanModal = (s) => {
     setActiveStudent(s);
-    setSelectedPlanCode('combo');
+    setPlanExamFilter('all');
+    setSelectedPlan(adminPlans[0] || null);
     setModal('plan');
+  };
+
+  const openBlockModal = (s) => {
+    setActiveStudent(s);
+    setBlockReason(s.blockReason || '');
+    setModal('block');
+  };
+
+  const handleBlockSubmit = async () => {
+    if (!activeStudent) return;
+    try {
+      setBusy(true);
+      await apiFetch(`/api/admin/students/${activeStudent.id}/block`, {
+        token,
+        method: 'POST',
+        body: { reason: blockReason.trim() || 'Temporarily blocked by administrator.' },
+      });
+      setMessage(`🚫 Blocked "${activeStudent.name}".`);
+      closeModal();
+      fetchStudents();
+    } catch (err) {
+      Alert.alert('Error', err?.message || 'Failed to block student.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleUnblock = async (s) => {
+    try {
+      setBusy(true);
+      await apiFetch(`/api/admin/students/${s.id}/unblock`, {
+        token,
+        method: 'POST',
+      });
+      setMessage(`🔓 Unblocked "${s.name}".`);
+      fetchStudents();
+    } catch (err) {
+      Alert.alert('Error', err?.message || 'Failed to unblock student.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleUpdateStudent = async () => {
@@ -80,35 +123,40 @@ export default function AdminStudentsScreen() {
 
   const handleSubscription = async (action, customCode = null) => {
     if (!activeStudent) return;
-    const targetCode = customCode || selectedPlanCode;
+    const isRevokeAll = action === 'unsubscribe' && customCode === 'all';
+    if (!isRevokeAll && !selectedPlan) {
+      Alert.alert('Select Plan', 'Please select a plan first.');
+      return;
+    }
 
-    if (action === 'unsubscribe' && targetCode === 'all') {
+    if (isRevokeAll) {
+      const doRevokeAll = async () => {
+        try {
+          setBusy(true);
+          await apiFetch(`/api/admin/students/${activeStudent.id}/subscribe`, {
+            token,
+            method: 'POST',
+            body: { planCode: 'all', action: 'unsubscribe' },
+          });
+          setMessage(`❌ Revoked all exam access for ${activeStudent.name}.`);
+          closeModal();
+          fetchStudents();
+        } catch (err) {
+          Alert.alert('Error', err.message || 'Failed to revoke.');
+        } finally {
+          setBusy(false);
+        }
+      };
+      if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+        if (window.confirm(`Revoke ALL exam access for ${activeStudent.name}?`)) doRevokeAll();
+        return;
+      }
       Alert.alert(
         'Revoke ALL Access',
         `Are you sure you want to revoke ALL exam access (PUC, KCET, NEET, Agri) for ${activeStudent.name}?`,
         [
           { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Yes, Revoke All',
-            style: 'destructive',
-            onPress: async () => {
-              try {
-                setBusy(true);
-                await apiFetch(`/api/admin/students/${activeStudent.id}/subscribe`, {
-                  token,
-                  method: 'POST',
-                  body: { planCode: 'all', action: 'unsubscribe' },
-                });
-                setMessage(`❌ Revoked all exam access for ${activeStudent.name}.`);
-                closeModal();
-                fetchStudents();
-              } catch (err) {
-                Alert.alert('Error', err.message || 'Failed to revoke.');
-              } finally {
-                setBusy(false);
-              }
-            },
-          },
+          { text: 'Yes, Revoke All', style: 'destructive', onPress: doRevokeAll },
         ]
       );
       return;
@@ -119,9 +167,15 @@ export default function AdminStudentsScreen() {
       await apiFetch(`/api/admin/students/${activeStudent.id}/subscribe`, {
         token,
         method: 'POST',
-        body: { planCode: targetCode, action },
+        body: {
+          planCode: selectedPlan.planCode,
+          exam: selectedPlan.exam,
+          planId: selectedPlan.planId,
+          planName: selectedPlan.label,
+          action,
+        },
       });
-      setMessage(`${action === 'subscribe' ? '✅ Unlocked' : '❌ Revoked'} "${targetCode.toUpperCase()}" for ${activeStudent.name}.`);
+      setMessage(`${action === 'subscribe' ? '✅ Unlocked' : '❌ Revoked'} "${selectedPlan.label}" for ${activeStudent.name}.`);
       closeModal();
       fetchStudents();
     } catch (err) {
@@ -316,7 +370,27 @@ export default function AdminStudentsScreen() {
                         <TouchableOpacity style={styles.btnActionAmber} onPress={() => openPlanModal(s)}>
                           <Text style={styles.btnActionAmberText}>Manage Plan</Text>
                         </TouchableOpacity>
+                        {s.isBlocked ? (
+                          <TouchableOpacity
+                            style={[styles.btnActionAmber, { backgroundColor: '#dcfce7' }]}
+                            onPress={() => handleUnblock(s)}
+                          >
+                            <Text style={[styles.btnActionAmberText, { color: '#15803d' }]}>🔓 Unblock</Text>
+                          </TouchableOpacity>
+                        ) : (
+                          <TouchableOpacity
+                            style={[styles.btnActionAmber, { backgroundColor: '#fee2e2' }]}
+                            onPress={() => openBlockModal(s)}
+                          >
+                            <Text style={[styles.btnActionAmberText, { color: '#b91c1c' }]}>🚫 Block</Text>
+                          </TouchableOpacity>
+                        )}
                       </View>
+                      {s.isBlocked && (
+                        <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#b91c1c', marginTop: 4 }}>
+                          🚫 Blocked: {s.blockReason || 'Temporarily blocked'}
+                        </Text>
+                      )}
                     </View>
                   );
                 }}
@@ -371,18 +445,52 @@ export default function AdminStudentsScreen() {
                   </Text>
                 </View>
 
-                <Text style={styles.label}>Select Plan Tier</Text>
-                <View style={styles.planOptions}>
-                  {plans.map(p => (
+                <Text style={styles.label}>Select Exam Filter</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+                  {['all', 'agri', 'puc', 'kcet', 'neet', 'global'].map((ex) => (
                     <TouchableOpacity
-                      key={p.code}
-                      style={[styles.planBtn, selectedPlanCode === p.code && styles.planBtnActive]}
-                      onPress={() => setSelectedPlanCode(p.code)}
+                      key={ex}
+                      onPress={() => setPlanExamFilter(ex)}
+                      style={{
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: 8,
+                        backgroundColor: planExamFilter === ex ? '#4f46e5' : '#f1f5f9',
+                      }}
                     >
-                      <Text style={[styles.planBtnText, selectedPlanCode === p.code && styles.planBtnTextActive]}>{p.label}</Text>
+                      <Text style={{ fontSize: 11.5, fontWeight: '800', color: planExamFilter === ex ? '#fff' : '#334155' }}>
+                        {ex.toUpperCase()}
+                      </Text>
                     </TouchableOpacity>
                   ))}
                 </View>
+
+                <Text style={styles.label}>Admin Created Plans</Text>
+                <ScrollView style={{ maxHeight: 210, marginBottom: 12 }}>
+                  <View style={styles.planOptions}>
+                    {adminPlans
+                      .filter((p) => planExamFilter === 'all' || String(p.exam || '').toLowerCase() === planExamFilter)
+                      .map((p) => {
+                        const isSelected = selectedPlan?.key === p.key;
+                        const activeKeys = activeStudent?.activePlanKeys || [];
+                        const isActivated = activeKeys.includes(p.key) || activeKeys.includes(`${p.exam}:${String(p.planCode || '').toLowerCase()}`);
+                        return (
+                          <TouchableOpacity
+                            key={p.key}
+                            style={[styles.planBtn, isSelected && styles.planBtnActive, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}
+                            onPress={() => setSelectedPlan(p)}
+                          >
+                            <Text style={[styles.planBtnText, isSelected && styles.planBtnTextActive, { flex: 1 }]}>
+                              {p.label}
+                            </Text>
+                            <Text style={{ fontSize: 11, fontWeight: '800', color: isActivated ? '#15803d' : '#64748b', marginLeft: 8 }}>
+                              {isActivated ? '✓ Activated' : 'Not Activated'}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                  </View>
+                </ScrollView>
 
                 <View style={styles.modalActions}>
                   <TouchableOpacity style={[styles.btnPrimary, { backgroundColor: '#10b981' }]} onPress={() => handleSubscription('subscribe')} disabled={busy}>
@@ -403,6 +511,35 @@ export default function AdminStudentsScreen() {
                     {busy ? 'Processing...' : '🚫 Revoke ALL Access (PUC, KCET, NEET, Agri)'}
                   </Text>
                 </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
+
+        <Modal visible={modal === 'block'} transparent animationType="fade">
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalContent}>
+              <View style={[styles.modalHeader, { backgroundColor: '#dc2626' }]}>
+                <Text style={styles.modalTitle}>🚫 Block Student</Text>
+                <TouchableOpacity onPress={closeModal}><Text style={styles.modalClose}>Close</Text></TouchableOpacity>
+              </View>
+              <View style={styles.modalBody}>
+                <Text style={{ fontSize: 13, color: '#334155', marginBottom: 10 }}>
+                  Temporarily block {activeStudent?.name} ({activeStudent?.email}). Their data and plans will be preserved until you unblock them.
+                </Text>
+                <Text style={styles.label}>Reason for Blocking</Text>
+                <TextInput
+                  style={[styles.input, { minHeight: 70, textAlignVertical: 'top' }]}
+                  multiline
+                  value={blockReason}
+                  onChangeText={setBlockReason}
+                  placeholder="Enter reason (shown to student when they try to login)"
+                />
+                <View style={styles.modalActions}>
+                  <TouchableOpacity style={[styles.btnPrimary, { backgroundColor: '#dc2626' }]} onPress={handleBlockSubmit} disabled={busy}>
+                    <Text style={styles.btnPrimaryText}>{busy ? 'Blocking...' : '🚫 Confirm Block'}</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
             </View>
           </View>
