@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Linking,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -39,6 +40,17 @@ export default function AdminKeaNotificationsScreen() {
   const checkNow = async () => {
     try {
       setChecking(true);
+      if (Platform.OS !== 'web' && token) {
+        try {
+          const keaResp = await fetch('https://cetonline.karnataka.gov.in/kea/ugcet2027');
+          if (keaResp.ok) {
+            const html = await keaResp.text();
+            if (html && html.length > 500) {
+              await apiFetch('/api/counseling/sync-html', { token, method: 'POST', body: { html } });
+            }
+          }
+        } catch (_) {}
+      }
       await apiFetch('/api/counseling/refresh', { token, method: 'POST' });
       await load();
       Alert.alert('Checked KEA', 'Latest UGCET 2027 updates synced.');
