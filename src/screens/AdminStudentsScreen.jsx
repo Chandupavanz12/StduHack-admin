@@ -340,6 +340,11 @@ export default function AdminStudentsScreen() {
                               {s.isOnline ? 'Online' : 'Offline'}
                             </Text>
                           </View>
+                          {s.isBlocked && (
+                            <View style={{ backgroundColor: '#fee2e2', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, borderWidth: 1, borderColor: '#fca5a5' }}>
+                              <Text style={{ fontSize: 10, fontWeight: '900', color: '#b91c1c' }}>🚫 BLOCKED</Text>
+                            </View>
+                          )}
                         </View>
                         <Text style={styles.studentEmail}>{s.email || 'No email'}</Text>
                         <Text style={styles.studentMeta}>ID #{s.id} • {new Date(s.createdAt || s.created_at || Date.now()).toLocaleDateString()}</Text>
