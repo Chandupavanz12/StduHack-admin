@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, Image, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { apiFetch } from '../api/client.js';
 import { useAuth } from '../contexts/AuthContext.jsx';
 
@@ -109,23 +109,43 @@ export default function AdminCRUDPage({
   };
 
   const handleDelete = (id) => {
+    const performDelete = async () => {
+      try {
+        setLoading(true);
+        await apiFetch(buildUrlWithId(delPath, id), {
+          token,
+          method: 'DELETE',
+        });
+        if (editing && editing.id === id) {
+          setEditing(null);
+          setForm(initialForm);
+        }
+        setMessage('Deleted');
+        await fetchItems();
+        onAfterSubmit?.();
+      } catch (err) {
+        setMessage(err?.message || 'Failed to delete');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    if (Platform.OS === 'web') {
+      const confirmed = typeof window !== 'undefined' && typeof window.confirm === 'function'
+        ? window.confirm('Delete this item?')
+        : true;
+      if (confirmed) {
+        performDelete();
+      }
+      return;
+    }
+
     Alert.alert('Delete', 'Delete this item?', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
         style: 'destructive',
-        onPress: async () => {
-          try {
-            await apiFetch(buildUrlWithId(delPath, id), {
-              token,
-              method: 'DELETE',
-            });
-            setMessage('Deleted');
-            fetchItems();
-          } catch (err) {
-            setMessage(err?.message || 'Failed');
-          }
-        },
+        onPress: performDelete,
       },
     ]);
   };

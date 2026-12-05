@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -142,12 +143,12 @@ export default function AdminBulkPlansScreen() {
       customFeatures.length > 0
         ? customFeatures
         : [
-            selected.materials.length > 0 ? `${selected.materials.length} Selected Study Material(s)` : null,
-            selected.tests.length > 0 ? `${selected.tests.length} Selected Mock Test(s)` : null,
-            selected.pyqs.length > 0 ? `${selected.pyqs.length} Selected PYQ(s)` : null,
-            `Exams Covered: ${coveredExams.join(', ')}`,
-            `${Number(durationDays || 365)} Days Validity`,
-          ].filter(Boolean);
+          selected.materials.length > 0 ? `${selected.materials.length} Selected Study Material(s)` : null,
+          selected.tests.length > 0 ? `${selected.tests.length} Selected Mock Test(s)` : null,
+          selected.pyqs.length > 0 ? `${selected.pyqs.length} Selected PYQ(s)` : null,
+          `Exams Covered: ${coveredExams.join(', ')}`,
+          `${Number(durationDays || 365)} Days Validity`,
+        ].filter(Boolean);
 
     try {
       setSaving(true);
@@ -200,19 +201,39 @@ export default function AdminBulkPlansScreen() {
   };
 
   const handleDelete = (id) => {
+    const performDelete = async () => {
+      try {
+        await apiFetch(`/api/admin/bulk-plans/${id}`, { token, method: 'DELETE' });
+        if (editingId === id) {
+          resetForm();
+        }
+        await loadAll();
+      } catch (e) {
+        const errMsg = e?.message || 'Failed to delete bulk plan';
+        if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.alert === 'function') {
+          window.alert(errMsg);
+        } else {
+          Alert.alert('Error', errMsg);
+        }
+      }
+    };
+
+    if (Platform.OS === 'web') {
+      const confirmed = typeof window !== 'undefined' && typeof window.confirm === 'function'
+        ? window.confirm('Are you sure you want to delete this plan?')
+        : true;
+      if (confirmed) {
+        performDelete();
+      }
+      return;
+    }
+
     Alert.alert('Delete Bulk Plan', 'Are you sure you want to delete this plan?', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
         style: 'destructive',
-        onPress: async () => {
-          try {
-            await apiFetch(`/api/admin/bulk-plans/${id}`, { token, method: 'DELETE' });
-            await loadAll();
-          } catch (e) {
-            Alert.alert('Error', e?.message || 'Failed to delete bulk plan');
-          }
-        },
+        onPress: performDelete,
       },
     ]);
   };
