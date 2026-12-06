@@ -1,9 +1,12 @@
+import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, ActivityIndicator, Alert, Image, Platform } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { apiFetch } from '../api/client.js';
+import MathText from '../components/MathText.jsx';
+import { API_BASE_URL } from '../config/env.js';
 
 export default function AdminTestQuestionsEditorScreen() {
   const { testId } = useLocalSearchParams();
@@ -42,11 +45,38 @@ export default function AdminTestQuestionsEditorScreen() {
     setQuestions(next);
   };
 
-  const uploadImageSimulate = (idx) => {
-    updateQuestionState(idx, { uploading: true, uploadError: '' });
-    setTimeout(() => {
-      updateQuestionState(idx, { imageUrl: 'https://via.placeholder.com/300x200?text=Simulated+Upload', uploading: false });
-    }, 1500);
+  const uploadQuestionImage = async (idx) => {
+    try {
+      const picked = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: false,
+        quality: 0.85,
+      });
+      if (picked.canceled || !picked.assets || !picked.assets[0]) return;
+      const file = picked.assets[0];
+      updateQuestionState(idx, { uploading: true, uploadError: '' });
+      const formData = new FormData();
+      const fileName = file.fileName || `question_${Date.now()}.jpg`;
+      if (Platform.OS === 'web') {
+        const resp = await fetch(file.uri);
+        const blob = await resp.blob();
+        formData.append('file', blob, fileName);
+      } else {
+        formData.append('file', {
+          uri: file.uri,
+          name: fileName,
+          type: file.mimeType || 'image/jpeg',
+        });
+      }
+      const res = await apiFetch('/api/admin/upload/specimen-image', {
+        token,
+        method: 'POST',
+        body: formData,
+      });
+      updateQuestionState(idx, { imageUrl: res?.url || res?.imageUrl || '', uploading: false });
+    } catch (err) {
+      updateQuestionState(idx, { uploadError: err?.message || 'Failed to upload image', uploading: false });
+    }
   };
 
   const saveQuestion = async (idx) => {
@@ -183,12 +213,39 @@ export default function AdminTestQuestionsEditorScreen() {
                       multiline
                     />
 
+                    {/[\\^_$]/.test(q.questionText || '') && (
+                      <View style={{ backgroundColor: '#eef2ff', borderRadius: 8, padding: 8, marginTop: 6 }}>
+                        <Text style={{ fontSize: 10, fontWeight: '700', color: '#4f46e5', marginBottom: 2 }}>PREVIEW</Text>
+                        <MathText style={{ fontSize: 14, fontWeight: '600', color: '#0f172a' }}>{q.questionText}</MathText>
+                      </View>
+                    )}
+
                     <Text style={styles.label}>Image (Optional)</Text>
-                    <TouchableOpacity style={styles.btnUpload} onPress={() => uploadImageSimulate(idx)} disabled={q.uploading}>
-                      <Text style={styles.btnUploadText}>{q.uploading ? 'Uploading...' : 'Upload Image (Simulated)'}</Text>
-                    </TouchableOpacity>
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      <TouchableOpacity style={[styles.btnUpload, { flex: 1 }]} onPress={() => uploadQuestionImage(idx)} disabled={q.uploading}>
+                        <Text style={styles.btnUploadText}>{q.uploading ? 'Uploading...' : q.imageUrl ? 'Change Question Image' : '📷 Upload Question Image'}</Text>
+                      </TouchableOpacity>
+                      {!!q.imageUrl && (
+                        <TouchableOpacity
+                          style={[styles.btnUpload, { paddingHorizontal: 14, backgroundColor: '#fee2e2', borderColor: '#fecaca' }]}
+                          onPress={() => updateQuestionState(idx, { imageUrl: '' })}
+                        >
+                          <Text style={[styles.btnUploadText, { color: '#dc2626' }]}>Remove</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
                     {!!q.uploadError && <Text style={styles.errorTextSmall}>{q.uploadError}</Text>}
-                    {!!q.imageUrl && <Image source={{ uri: q.imageUrl }} style={styles.qImage} resizeMode="contain" />}
+                    {!!q.imageUrl && (
+                      <Image
+                        source={{
+                          uri: q.imageUrl.startsWith('http') || q.imageUrl.startsWith('data:')
+                            ? q.imageUrl
+                            : `${API_BASE_URL}${q.imageUrl.startsWith('/') ? '' : '/'}${q.imageUrl}`,
+                        }}
+                        style={styles.qImage}
+                        resizeMode="contain"
+                      />
+                    )}
 
                     <Text style={styles.label}>Options (1 per row — tap A/B/C/D to mark correct)</Text>
                     <View style={styles.optionsCol}>

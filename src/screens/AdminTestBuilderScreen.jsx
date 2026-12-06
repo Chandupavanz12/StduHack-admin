@@ -1,8 +1,10 @@
 import * as ImagePicker from 'expo-image-picker';
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Image, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch } from '../api/client.js';
+import MathText from '../components/MathText.jsx';
+import { API_BASE_URL } from '../config/env.js';
 import { useAuth } from '../contexts/AuthContext.jsx';
 
 function emptyQuestion() {
@@ -78,9 +80,9 @@ export default function AdminTestBuilderScreen() {
     if (!questions.length) return false;
 
     return questions.every((q) => {
-      // For Agri: specimen image is required. For PUC/KCET/NEET: no image, text is required
+      // For Agri: specimen image is required. For PUC/KCET/NEET: text OR uploaded question image is required
       if (isAgri && !q.imageUrl.trim()) return false;
-      if (!isAgri && !q.questionText.trim()) return false;
+      if (!isAgri && !q.questionText.trim() && !q.imageUrl.trim()) return false;
       if (!Array.isArray(q.options) || q.options.length !== 4) return false;
       if (q.options.some((o) => !o.trim())) return false;
       const c = Number(q.correct);
@@ -100,8 +102,8 @@ export default function AdminTestBuilderScreen() {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: true,
-        quality: 0.8,
+        allowsEditing: false,
+        quality: 0.85,
       });
 
       if (result.canceled || !result.assets || result.assets.length === 0) return;
@@ -110,11 +112,18 @@ export default function AdminTestBuilderScreen() {
       updateQ(idx, { uploading: true, error: '' });
 
       const formData = new FormData();
-      formData.append('file', {
-        uri: file.uri,
-        name: file.fileName || 'image.jpg',
-        type: file.mimeType || 'image/jpeg',
-      });
+      const fileName = file.fileName || `question_${Date.now()}.jpg`;
+      if (Platform.OS === 'web') {
+        const resp = await fetch(file.uri);
+        const blob = await resp.blob();
+        formData.append('file', blob, fileName);
+      } else {
+        formData.append('file', {
+          uri: file.uri,
+          name: fileName,
+          type: file.mimeType || 'image/jpeg',
+        });
+      }
 
       const res = await apiFetch('/api/admin/upload/specimen-image', {
         token,
@@ -122,7 +131,7 @@ export default function AdminTestBuilderScreen() {
         body: formData,
       });
 
-      updateQ(idx, { imageUrl: res?.url || '', uploading: false });
+      updateQ(idx, { imageUrl: res?.url || res?.imageUrl || '', uploading: false });
     } catch (err) {
       console.error(err);
       updateQ(idx, { error: err?.message || 'Failed to upload image', uploading: false });
@@ -187,6 +196,7 @@ export default function AdminTestBuilderScreen() {
           marks_correct: Number(marksCorrect),
           questions: questions.map((q) => ({
             question_text: q.questionText.trim(),
+            image_url: q.imageUrl.trim() || null,
             option_a: q.options[0].trim(),
             option_b: q.options[1].trim(),
             option_c: q.options[2].trim(),
@@ -453,12 +463,20 @@ export default function AdminTestBuilderScreen() {
               )}
             </View>
 
-            {/* Specimen Image ONLY FOR Agri Practical */}
+            {/* Specimen Image (Required for Agri) OR Optional Question Image (PUC/KCET/NEET) */}
             {isAgri ? (
               <View style={styles.imageSection}>
                 <Text style={styles.label}>Specimen Image (Required for Agri Practical)</Text>
                 {q.imageUrl ? (
-                  <Image source={{ uri: q.imageUrl }} style={styles.previewImage} />
+                  <Image
+                    source={{
+                      uri: q.imageUrl.startsWith('http') || q.imageUrl.startsWith('data:')
+                        ? q.imageUrl
+                        : `${API_BASE_URL}${q.imageUrl.startsWith('/') ? '' : '/'}${q.imageUrl}`,
+                    }}
+                    style={styles.previewImage}
+                    resizeMode="contain"
+                  />
                 ) : null}
                 <TouchableOpacity
                   style={styles.btnSecondary}
@@ -470,18 +488,58 @@ export default function AdminTestBuilderScreen() {
                   </Text>
                 </TouchableOpacity>
               </View>
-            ) : null}
+            ) : (
+              <View style={styles.imageSection}>
+                <Text style={styles.label}>Question Image (Optional — or enter text below)</Text>
+                {q.imageUrl ? (
+                  <Image
+                    source={{
+                      uri: q.imageUrl.startsWith('http') || q.imageUrl.startsWith('data:')
+                        ? q.imageUrl
+                        : `${API_BASE_URL}${q.imageUrl.startsWith('/') ? '' : '/'}${q.imageUrl}`,
+                    }}
+                    style={styles.previewImage}
+                    resizeMode="contain"
+                  />
+                ) : null}
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <TouchableOpacity
+                    style={[styles.btnSecondary, { flex: 1 }]}
+                    onPress={() => handleImageUpload(idx)}
+                    disabled={q.uploading}
+                  >
+                    <Text style={styles.btnSecondaryText}>
+                      {q.uploading ? 'Uploading...' : q.imageUrl ? 'Change Question Image' : '📷 Upload Question Image'}
+                    </Text>
+                  </TouchableOpacity>
+                  {!!q.imageUrl && (
+                    <TouchableOpacity
+                      style={[styles.btnSecondary, { backgroundColor: '#fee2e2', borderColor: '#fecaca' }]}
+                      onPress={() => updateQ(idx, { imageUrl: '' })}
+                    >
+                      <Text style={[styles.btnSecondaryText, { color: '#dc2626' }]}>Remove</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              </View>
+            )}
 
             {/* Question Text */}
-            <Text style={styles.label}>Question Text</Text>
+            <Text style={styles.label}>Question Text {isAgri ? '' : '(Optional if image uploaded)'}</Text>
             <TextInput
               style={[styles.input, { minHeight: 60 }]}
-              placeholder={isAgri ? 'Optional question notes' : 'Enter question description or problem statement'}
+              placeholder={isAgri ? 'Optional question notes' : 'Enter or paste question (supports subscript/superscript & LaTeX)'}
               multiline
               value={q.questionText}
               placeholderTextColor="#94a3b8"
               onChangeText={(t) => updateQ(idx, { questionText: t })}
             />
+            {!isAgri && /[\\^_$]/.test(q.questionText || '') && (
+              <View style={{ backgroundColor: '#f1f5f9', borderRadius: 8, padding: 8, marginTop: 4 }}>
+                <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#64748b', marginBottom: 2 }}>PREVIEW</Text>
+                <MathText style={{ fontSize: 14, fontWeight: '600', color: '#0f172a' }}>{q.questionText}</MathText>
+              </View>
+            )}
 
             {/* 4 Options */}
             <Text style={[styles.label, { marginTop: 8 }]}>Options (Tap option label to mark correct answer)</Text>
@@ -489,26 +547,31 @@ export default function AdminTestBuilderScreen() {
               const isCorrect = q.correct === oIdx;
               const optionLetter = ['A', 'B', 'C', 'D'][oIdx];
               return (
-                <View key={oIdx} style={styles.optionRow}>
-                  <TouchableOpacity
-                    style={[styles.correctBadge, isCorrect && styles.correctBadgeActive]}
-                    onPress={() => updateQ(idx, { correct: oIdx })}
-                  >
-                    <Text style={[styles.correctBadgeText, isCorrect && styles.correctBadgeTextActive]}>
-                      {optionLetter} {isCorrect ? '✓' : ''}
-                    </Text>
-                  </TouchableOpacity>
-                  <TextInput
-                    style={[styles.input, styles.optionInput]}
-                    placeholder={`Option ${optionLetter}`}
-                    placeholderTextColor="#94a3b8"
-                    value={opt}
-                    onChangeText={(t) => {
-                      const next = [...q.options];
-                      next[oIdx] = t;
-                      updateQ(idx, { options: next });
-                    }}
-                  />
+                <View key={oIdx} style={{ gap: 4 }}>
+                  <View style={styles.optionRow}>
+                    <TouchableOpacity
+                      style={[styles.correctBadge, isCorrect && styles.correctBadgeActive]}
+                      onPress={() => updateQ(idx, { correct: oIdx })}
+                    >
+                      <Text style={[styles.correctBadgeText, isCorrect && styles.correctBadgeTextActive]}>
+                        {optionLetter} {isCorrect ? '✓' : ''}
+                      </Text>
+                    </TouchableOpacity>
+                    <TextInput
+                      style={[styles.input, styles.optionInput]}
+                      placeholder={`Option ${optionLetter}`}
+                      placeholderTextColor="#94a3b8"
+                      value={opt}
+                      onChangeText={(t) => {
+                        const next = [...q.options];
+                        next[oIdx] = t;
+                        updateQ(idx, { options: next });
+                      }}
+                    />
+                  </View>
+                  {!isAgri && /[\\^_$]/.test(opt || '') && (
+                    <MathText style={{ fontSize: 13, color: '#334155', marginLeft: 52 }}>{opt}</MathText>
+                  )}
                 </View>
               );
             })}
