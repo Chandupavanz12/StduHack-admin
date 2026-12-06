@@ -1,6 +1,6 @@
 import * as DocumentPicker from 'expo-document-picker';
 import React, { useState } from 'react';
-import { Alert, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch, uploadFormDataWithProgress } from '../api/client.js';
 import AdminCRUDPage from '../components/AdminCRUDPage.jsx';
@@ -26,6 +26,88 @@ export default function AdminPYQsScreen() {
   const [reorderOpen, setReorderOpen] = useState(false);
   const [reorderItems, setReorderItems] = useState([]);
   const [reorderSaving, setReorderSaving] = useState(false);
+
+  // Rich Edit PYQ Modal state
+  const [editModalVisible, setEditModalVisible] = useState(false);
+  const [editItem, setEditItem] = useState(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editYear, setEditYear] = useState('2025');
+  const [editSubject, setEditSubject] = useState('');
+  const [editCentreName, setEditCentreName] = useState('');
+  const [editAccessType, setEditAccessType] = useState('paid');
+  const [editPdfUrl, setEditPdfUrl] = useState('');
+  const [editSolutionUrl, setEditSolutionUrl] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
+
+  const openEditModal = (item) => {
+    const rawSubj = String(item.rawSubject || item.subject || '').trim();
+    const matchedSubj =
+      (EXAM_SUBJECTS[selectedExam] || []).find(
+        (s) => s.toLowerCase() === rawSubj.toLowerCase()
+      ) || rawSubj || (EXAM_SUBJECTS[selectedExam]?.[0] || 'General');
+
+    const resolvedAccess =
+      item.is_free === true ||
+      String(item.accessType || item.access_type || '').toLowerCase() === 'free'
+        ? 'free'
+        : 'paid';
+
+    setEditItem(item);
+    setEditTitle(item.title || '');
+    setEditYear(item.year !== undefined && item.year !== null ? String(item.year) : '2025');
+    setEditSubject(matchedSubj);
+    setEditCentreName(item.centre_name || item.centreName || '');
+    setEditAccessType(resolvedAccess);
+    setEditPdfUrl(item.pdf_url || item.pdfUrl || '');
+    setEditSolutionUrl(item.solution_url || item.solutionUrl || '');
+    setEditModalVisible(true);
+  };
+
+  const saveEditPyq = async () => {
+    if (!editItem) return;
+    if (!editTitle.trim()) {
+      Alert.alert('Required', 'Please enter a title');
+      return;
+    }
+    try {
+      setEditSaving(true);
+      if (selectedExam !== 'agri') {
+        await apiFetch(`/api/admin/exam/pyqs/${editItem.id}?exam=${selectedExam}`, {
+          token,
+          method: 'PUT',
+          body: {
+            exam: selectedExam,
+            title: editTitle.trim(),
+            subject: editSubject.toLowerCase().trim(),
+            year: Number(editYear || 2025),
+            pdf_url: editPdfUrl.trim(),
+            is_free: editAccessType === 'free',
+          },
+        });
+      } else {
+        await apiFetch(`/api/admin/pyqs/${editItem.id}`, {
+          token,
+          method: 'PUT',
+          body: {
+            title: editTitle.trim(),
+            subject: editSubject.trim() || 'General',
+            year: String(editYear || '2025').trim(),
+            centre_name: editCentreName.trim(),
+            pdf_url: editPdfUrl.trim(),
+            solution_url: editSolutionUrl.trim() || null,
+            access_type: editAccessType,
+          },
+        });
+      }
+      setEditModalVisible(false);
+      setEditItem(null);
+      setRefreshTick((t) => t + 1);
+    } catch (err) {
+      Alert.alert('Error', err?.message || 'Failed to update PYQ');
+    } finally {
+      setEditSaving(false);
+    }
+  };
 
   const openReorder = async () => {
     try {
@@ -134,12 +216,10 @@ export default function AdminPYQsScreen() {
       { name: 'year', label: 'Year', type: 'text', placeholder: 'e.g. 2025' },
       { name: 'title', label: 'Title', type: 'text' },
       { name: 'subject', label: 'Subject', type: 'text' },
-      { name: 'accessType', label: 'Access (free/paid)', type: 'text', placeholder: 'free or paid' },
     ]
     : [
       { name: 'title', label: 'Title', type: 'text', placeholder: 'e.g. KCET 2024 Physics Paper' },
       { name: 'year', label: 'Year', type: 'text', placeholder: 'e.g. 2024' },
-      { name: 'accessType', label: 'Access (free/paid)', type: 'text', placeholder: 'free or paid' },
     ];
 
   const subjectsForExam = EXAM_SUBJECTS[selectedExam] || ['General'];
@@ -272,9 +352,14 @@ export default function AdminPYQsScreen() {
             year: '2025',
             title: '',
             subject: selectedSubject || 'General',
-            accessType: accessType || 'paid',
             status: 'active',
           }}
+          listTransform={(p) => ({
+            ...p,
+            rawSubject: p.subject || '',
+            accessType: p.accessType || p.access_type || (p.is_free === true ? 'free' : 'paid'),
+          })}
+          onEditModal={openEditModal}
           customCreateHandler={async (data) => {
             if (!isAgri) {
               // Store into PostgreSQL DB 1 (PUC) or DB 2 (KCET/NEET) without centre selection
@@ -287,7 +372,7 @@ export default function AdminPYQsScreen() {
                   year: Number(data.year || 2025),
                   title: data.title || `${selectedExam.toUpperCase()} ${selectedSubject} ${data.year || 2025}`,
                   pdf_url: pdfUrl || data.pdf_url,
-                  is_free: (data.accessType || accessType) === 'free',
+                  is_free: accessType === 'free',
                 },
               });
             } else {
@@ -299,7 +384,7 @@ export default function AdminPYQsScreen() {
                 subject: data.subject || selectedSubject,
                 pdf_url: pdfUrl || data.pdf_url,
                 solution_url: solutionUrl || data.solution_url || null,
-                access_type: data.accessType || accessType || 'paid',
+                access_type: accessType || 'paid',
                 status: data.status || 'active',
               };
               return await apiFetch('/api/admin/pyqs', { token, method: 'POST', body: payload });
@@ -315,6 +400,154 @@ export default function AdminPYQsScreen() {
           onClose={() => setReorderOpen(false)}
           onSave={saveReorder}
         />
+
+        {/* Edit PYQ Modal */}
+        <Modal
+          visible={editModalVisible}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setEditModalVisible(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalCard}>
+              <View style={styles.modalHeader}>
+                <Text style={styles.modalTitle}>Edit PYQ ({selectedExam.toUpperCase()})</Text>
+                <TouchableOpacity onPress={() => setEditModalVisible(false)}>
+                  <Text style={styles.modalCloseText}>✕</Text>
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView style={styles.modalBody} contentContainerStyle={{ gap: 12, paddingBottom: 16 }}>
+                <View>
+                  <Text style={styles.label}>Title</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={editTitle}
+                    onChangeText={setEditTitle}
+                    placeholder="PYQ title"
+                    placeholderTextColor="#94a3b8"
+                  />
+                </View>
+
+                <View>
+                  <Text style={styles.label}>Year</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={editYear}
+                    onChangeText={setEditYear}
+                    placeholder="e.g. 2025"
+                    placeholderTextColor="#94a3b8"
+                    keyboardType="numeric"
+                  />
+                </View>
+
+                <View>
+                  <Text style={styles.label}>Subject</Text>
+                  {selectedExam !== 'agri' ? (
+                    <View style={styles.subRow}>
+                      {subjectsForExam.map((sub) => {
+                        const active = editSubject.toLowerCase() === sub.toLowerCase();
+                        return (
+                          <TouchableOpacity
+                            key={sub}
+                            style={[styles.subBtn, active && styles.subBtnActive]}
+                            onPress={() => setEditSubject(sub)}
+                          >
+                            <Text style={[styles.subBtnText, active && styles.subBtnTextActive]}>{sub}</Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  ) : (
+                    <TextInput
+                      style={styles.input}
+                      value={editSubject}
+                      onChangeText={setEditSubject}
+                      placeholder="Subject"
+                      placeholderTextColor="#94a3b8"
+                    />
+                  )}
+                </View>
+
+                {selectedExam === 'agri' && (
+                  <View>
+                    <Text style={styles.label}>Exam Centre (Agri Only)</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={editCentreName}
+                      onChangeText={setEditCentreName}
+                      placeholder="Centre name"
+                      placeholderTextColor="#94a3b8"
+                    />
+                  </View>
+                )}
+
+                <View>
+                  <Text style={styles.label}>Access Type</Text>
+                  <View style={styles.accessBtns}>
+                    <TouchableOpacity
+                      style={[styles.accessBtn, editAccessType === 'free' && styles.accessBtnActive]}
+                      onPress={() => setEditAccessType('free')}
+                    >
+                      <Text style={[styles.accessBtnText, editAccessType === 'free' && styles.accessBtnTextActive]}>
+                        Free (Public)
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.accessBtn, editAccessType === 'paid' && styles.accessBtnActive]}
+                      onPress={() => setEditAccessType('paid')}
+                    >
+                      <Text style={[styles.accessBtnText, editAccessType === 'paid' && styles.accessBtnTextActive]}>
+                        Paid (Private)
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                <View>
+                  <Text style={styles.label}>Question PDF URL</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={editPdfUrl}
+                    onChangeText={setEditPdfUrl}
+                    placeholder="PDF URL"
+                    placeholderTextColor="#94a3b8"
+                  />
+                </View>
+
+                {selectedExam === 'agri' && (
+                  <View>
+                    <Text style={styles.label}>Solution PDF URL (Optional)</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={editSolutionUrl}
+                      onChangeText={setEditSolutionUrl}
+                      placeholder="Solution PDF URL"
+                      placeholderTextColor="#94a3b8"
+                    />
+                  </View>
+                )}
+              </ScrollView>
+
+              <View style={styles.modalFooter}>
+                <TouchableOpacity
+                  style={styles.modalCancelBtn}
+                  onPress={() => setEditModalVisible(false)}
+                  disabled={editSaving}
+                >
+                  <Text style={styles.modalCancelText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.modalSaveBtn}
+                  onPress={saveEditPyq}
+                  disabled={editSaving}
+                >
+                  <Text style={styles.modalSaveText}>{editSaving ? 'Saving...' : 'Save Changes'}</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
 
       </ScrollView>
     </SafeAreaView>
@@ -361,4 +594,55 @@ const styles = StyleSheet.create({
   btnUploadText: { color: '#475569', fontWeight: '600' },
   opacity60: { opacity: 0.6 },
   input: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, color: '#0f172a', backgroundColor: '#f8fafc' },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    justifyContent: 'center',
+    padding: 16,
+  },
+  modalCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 20,
+    maxHeight: '88%',
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    backgroundColor: '#0f172a',
+  },
+  modalTitle: { fontSize: 16, fontWeight: '900', color: '#ffffff' },
+  modalCloseText: { fontSize: 18, fontWeight: '800', color: '#cbd5e1', paddingHorizontal: 4 },
+  modalBody: { padding: 16 },
+  modalFooter: {
+    flexDirection: 'row',
+    gap: 10,
+    padding: 14,
+    borderTopWidth: 1,
+    borderTopColor: '#e2e8f0',
+    backgroundColor: '#f8fafc',
+  },
+  modalCancelBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    alignItems: 'center',
+    backgroundColor: '#ffffff',
+  },
+  modalCancelText: { fontSize: 14, fontWeight: '700', color: '#475569' },
+  modalSaveBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 10,
+    alignItems: 'center',
+    backgroundColor: '#059669',
+  },
+  modalSaveText: { fontSize: 14, fontWeight: '800', color: '#ffffff' },
 });
