@@ -247,36 +247,45 @@ export default function AdminTestQuestionsEditorScreen() {
                       />
                     )}
 
-                    <Text style={styles.label}>Options (1 per row — tap A/B/C/D to mark correct)</Text>
-                    <View style={styles.optionsCol}>
-                      {[
-                        { key: 'A', field: 'optionA' },
-                        { key: 'B', field: 'optionB' },
-                        { key: 'C', field: 'optionC' },
-                        { key: 'D', field: 'optionD' },
-                      ].map((opt) => {
-                        const isCorr = String(q.correctOption || 'A').toUpperCase() === opt.key;
-                        return (
-                          <View key={opt.key} style={styles.optionRow}>
-                            <TouchableOpacity
-                              onPress={() => updateQuestionState(idx, { correctOption: opt.key })}
-                              style={[styles.optBadge, isCorr && styles.optBadgeActive]}
-                            >
-                              <Text style={[styles.optBadgeText, isCorr && styles.optBadgeTextActive]}>
-                                {opt.key}{isCorr ? '✓' : ''}
-                              </Text>
-                            </TouchableOpacity>
-                            <TextInput
-                              style={[styles.input, { flex: 1 }]}
-                              value={q[opt.field] || ''}
-                              placeholder={`Option ${opt.key}`}
-                              placeholderTextColor="#94a3b8"
-                              onChangeText={(v) => updateQuestionState(idx, { [opt.field]: v })}
-                            />
+                    {(() => {
+                      const isAgriTest = !['puc_', 'kcet_', 'neet_'].some((p) => String(testId || '').toLowerCase().startsWith(p));
+                      return (
+                        <>
+                          <Text style={styles.label}>
+                            {isAgriTest ? 'Options (2 per row — tap A/B/C/D to mark correct)' : 'Options (1 per row — tap A/B/C/D to mark correct)'}
+                          </Text>
+                          <View style={isAgriTest ? { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 } : styles.optionsCol}>
+                            {[
+                              { key: 'A', field: 'optionA' },
+                              { key: 'B', field: 'optionB' },
+                              { key: 'C', field: 'optionC' },
+                              { key: 'D', field: 'optionD' },
+                            ].map((opt) => {
+                              const isCorr = String(q.correctOption || 'A').toUpperCase() === opt.key;
+                              return (
+                                <View key={opt.key} style={[styles.optionRow, isAgriTest && { width: '48.5%' }]}>
+                                  <TouchableOpacity
+                                    onPress={() => updateQuestionState(idx, { correctOption: opt.key })}
+                                    style={[styles.optBadge, isCorr && styles.optBadgeActive]}
+                                  >
+                                    <Text style={[styles.optBadgeText, isCorr && styles.optBadgeTextActive]}>
+                                      {opt.key}{isCorr ? '✓' : ''}
+                                    </Text>
+                                  </TouchableOpacity>
+                                  <TextInput
+                                    style={[styles.input, { flex: 1 }]}
+                                    value={q[opt.field] || ''}
+                                    placeholder={`Option ${opt.key}`}
+                                    placeholderTextColor="#94a3b8"
+                                    onChangeText={(v) => updateQuestionState(idx, { [opt.field]: v })}
+                                  />
+                                </View>
+                              );
+                            })}
                           </View>
-                        );
-                      })}
-                    </View>
+                        </>
+                      );
+                    })()}
 
                     <View style={styles.qFooter}>
                       <View style={{ flex: 1 }}>

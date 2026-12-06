@@ -542,39 +542,43 @@ export default function AdminTestBuilderScreen() {
             )}
 
             {/* 4 Options */}
-            <Text style={[styles.label, { marginTop: 8 }]}>Options (Tap option label to mark correct answer)</Text>
-            {q.options.map((opt, oIdx) => {
-              const isCorrect = q.correct === oIdx;
-              const optionLetter = ['A', 'B', 'C', 'D'][oIdx];
-              return (
-                <View key={oIdx} style={{ gap: 4 }}>
-                  <View style={styles.optionRow}>
-                    <TouchableOpacity
-                      style={[styles.correctBadge, isCorrect && styles.correctBadgeActive]}
-                      onPress={() => updateQ(idx, { correct: oIdx })}
-                    >
-                      <Text style={[styles.correctBadgeText, isCorrect && styles.correctBadgeTextActive]}>
-                        {optionLetter} {isCorrect ? '✓' : ''}
-                      </Text>
-                    </TouchableOpacity>
-                    <TextInput
-                      style={[styles.input, styles.optionInput]}
-                      placeholder={`Option ${optionLetter}`}
-                      placeholderTextColor="#94a3b8"
-                      value={opt}
-                      onChangeText={(t) => {
-                        const next = [...q.options];
-                        next[oIdx] = t;
-                        updateQ(idx, { options: next });
-                      }}
-                    />
+            <Text style={[styles.label, { marginTop: 8 }]}>
+              Options {isAgri ? '(2 per row — tap label to mark correct)' : '(Tap option label to mark correct answer)'}
+            </Text>
+            <View style={isAgri ? { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 } : { gap: 8 }}>
+              {q.options.map((opt, oIdx) => {
+                const isCorrect = q.correct === oIdx;
+                const optionLetter = ['A', 'B', 'C', 'D'][oIdx];
+                return (
+                  <View key={oIdx} style={isAgri ? { width: '48.5%', gap: 4 } : { gap: 4 }}>
+                    <View style={styles.optionRow}>
+                      <TouchableOpacity
+                        style={[styles.correctBadge, isCorrect && styles.correctBadgeActive]}
+                        onPress={() => updateQ(idx, { correct: oIdx })}
+                      >
+                        <Text style={[styles.correctBadgeText, isCorrect && styles.correctBadgeTextActive]}>
+                          {optionLetter} {isCorrect ? '✓' : ''}
+                        </Text>
+                      </TouchableOpacity>
+                      <TextInput
+                        style={[styles.input, styles.optionInput]}
+                        placeholder={`Option ${optionLetter}`}
+                        placeholderTextColor="#94a3b8"
+                        value={opt}
+                        onChangeText={(t) => {
+                          const next = [...q.options];
+                          next[oIdx] = t;
+                          updateQ(idx, { options: next });
+                        }}
+                      />
+                    </View>
+                    {!isAgri && /[\\^_$]/.test(opt || '') && (
+                      <MathText style={{ fontSize: 13, color: '#334155', marginLeft: 52 }}>{opt}</MathText>
+                    )}
                   </View>
-                  {!isAgri && /[\\^_$]/.test(opt || '') && (
-                    <MathText style={{ fontSize: 13, color: '#334155', marginLeft: 52 }}>{opt}</MathText>
-                  )}
-                </View>
-              );
-            })}
+                );
+              })}
+            </View>
           </View>
         ))}
 
