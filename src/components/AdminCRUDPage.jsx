@@ -19,6 +19,7 @@ export default function AdminCRUDPage({
   customCreateHandler = null,
   customUpdateHandler = null,
   onEdit = null,
+  onEditModal = null,
   renderItemActions = null,
   onFormChange = null,
   onAfterSubmit = null,
@@ -100,6 +101,10 @@ export default function AdminCRUDPage({
   };
 
   const handleEdit = (item) => {
+    if (onEditModal) {
+      onEditModal(item);
+      return;
+    }
     setEditing(item);
     setForm(item);
     onEdit?.(item);

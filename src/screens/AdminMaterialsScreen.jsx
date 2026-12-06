@@ -1,7 +1,7 @@
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import React, { useState } from 'react';
-import { Alert, Image, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, Image, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch, uploadFormDataWithProgress } from '../api/client.js';
 import AdminCRUDPage from '../components/AdminCRUDPage.jsx';
@@ -34,6 +34,90 @@ export default function AdminMaterialsScreen() {
   const [reorderOpen, setReorderOpen] = useState(false);
   const [reorderItems, setReorderItems] = useState([]);
   const [reorderSaving, setReorderSaving] = useState(false);
+
+  // Rich Edit Material Modal state
+  const [editModalVisible, setEditModalVisible] = useState(false);
+  const [editItem, setEditItem] = useState(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editSubject, setEditSubject] = useState('');
+  const [editPucYear, setEditPucYear] = useState('2nd_puc');
+  const [editChapter, setEditChapter] = useState('');
+  const [editChapterPickerOpen, setEditChapterPickerOpen] = useState(false);
+  const [editAccessType, setEditAccessType] = useState('free');
+  const [editPdfUrl, setEditPdfUrl] = useState('');
+  const [editType, setEditType] = useState('pdf');
+  const [editSaving, setEditSaving] = useState(false);
+
+  const openEditModal = (item) => {
+    const rawSubj = String(item.rawSubject || item.subject || '').split('•')[0].trim();
+    const matchedSubj =
+      (EXAM_SUBJECTS[selectedExam] || []).find(
+        (s) => s.toLowerCase() === rawSubj.toLowerCase()
+      ) || rawSubj || (EXAM_SUBJECTS[selectedExam]?.[0] || 'General');
+
+    const resolvedAccess =
+      item.is_free === false ||
+      String(item.accessType || item.access_type || '').toLowerCase() === 'paid'
+        ? 'paid'
+        : 'free';
+
+    setEditItem(item);
+    setEditTitle(item.title || '');
+    setEditSubject(matchedSubj);
+    setEditPucYear(item.puc_year || item.pucYear || '2nd_puc');
+    setEditChapter(item.chapter || '');
+    setEditChapterPickerOpen(false);
+    setEditAccessType(resolvedAccess);
+    setEditPdfUrl(item.pdf_url || item.pdfUrl || '');
+    setEditType(item.type || 'pdf');
+    setEditModalVisible(true);
+  };
+
+  const saveEditMaterial = async () => {
+    if (!editItem) return;
+    if (!editTitle.trim()) {
+      Alert.alert('Required', 'Please enter a title');
+      return;
+    }
+    try {
+      setEditSaving(true);
+      if (selectedExam !== 'agri') {
+        await apiFetch(`/api/admin/exam/materials/${editItem.id}?exam=${selectedExam}`, {
+          token,
+          method: 'PUT',
+          body: {
+            exam: selectedExam,
+            title: editTitle.trim(),
+            subject: editSubject.toLowerCase().trim(),
+            pdf_url: editPdfUrl.trim(),
+            type: editType.trim() || 'pdf',
+            is_free: editAccessType === 'free',
+            chapter: selectedExam === 'puc' || selectedExam === 'kcet' ? editChapter || null : null,
+            puc_year: selectedExam === 'kcet' ? editPucYear : selectedExam === 'puc' ? '2nd_puc' : null,
+          },
+        });
+      } else {
+        await apiFetch(`/api/admin/materials/${editItem.id}`, {
+          token,
+          method: 'PUT',
+          body: {
+            title: editTitle.trim(),
+            subject: editSubject.trim() || 'General',
+            pdf_url: editPdfUrl.trim(),
+            type: editType.trim() || 'pdf',
+            access_type: editAccessType,
+          },
+        });
+      }
+      setEditModalVisible(false);
+      setEditItem(null);
+      setRefreshTick((t) => t + 1);
+    } catch (err) {
+      Alert.alert('Error', err?.message || 'Failed to update material');
+    } finally {
+      setEditSaving(false);
+    }
+  };
 
   const openReorder = async () => {
     try {
@@ -475,10 +559,12 @@ export default function AdminMaterialsScreen() {
                 : '';
             return {
               ...m,
+              rawSubject: m.subject || '',
               subject: `${m.subject || ''}${chLabel}`,
-              accessType: m.accessType || m.access_type || 'free',
+              accessType: m.accessType || m.access_type || (m.is_free === false ? 'paid' : 'free'),
             };
           }}
+          onEditModal={openEditModal}
           customCreateHandler={async (data) => {
             let created;
             if (selectedExam !== 'agri') {
@@ -524,6 +610,212 @@ export default function AdminMaterialsScreen() {
           onClose={() => setReorderOpen(false)}
           onSave={saveReorder}
         />
+
+        {/* Edit Material Modal */}
+        <Modal
+          visible={editModalVisible}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setEditModalVisible(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalCard}>
+              <View style={styles.modalHeader}>
+                <Text style={styles.modalTitle}>Edit Study Material ({selectedExam.toUpperCase()})</Text>
+                <TouchableOpacity onPress={() => setEditModalVisible(false)}>
+                  <Text style={styles.modalCloseText}>✕</Text>
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView style={styles.modalBody} contentContainerStyle={{ gap: 12, paddingBottom: 16 }}>
+                <View>
+                  <Text style={styles.label}>Title</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={editTitle}
+                    onChangeText={setEditTitle}
+                    placeholder="Material title"
+                    placeholderTextColor="#94a3b8"
+                  />
+                </View>
+
+                <View>
+                  <Text style={styles.label}>Subject</Text>
+                  {selectedExam !== 'agri' ? (
+                    <View style={styles.subRow}>
+                      {subjectsForExam.map((sub) => {
+                        const active = editSubject.toLowerCase() === sub.toLowerCase();
+                        return (
+                          <TouchableOpacity
+                            key={sub}
+                            style={[styles.subBtn, active && styles.subBtnActive]}
+                            onPress={() => {
+                              setEditSubject(sub);
+                              setEditChapter('');
+                              setEditChapterPickerOpen(false);
+                            }}
+                          >
+                            <Text style={[styles.subBtnText, active && styles.subBtnTextActive]}>{sub}</Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  ) : (
+                    <TextInput
+                      style={styles.input}
+                      value={editSubject}
+                      onChangeText={setEditSubject}
+                      placeholder="Subject"
+                      placeholderTextColor="#94a3b8"
+                    />
+                  )}
+                </View>
+
+                {selectedExam === 'kcet' && (
+                  <View>
+                    <Text style={styles.label}>PUC Year (KCET)</Text>
+                    <View style={styles.subRow}>
+                      {[
+                        { key: '1st_puc', label: '1st PUC' },
+                        { key: '2nd_puc', label: '2nd PUC' },
+                      ].map((yr) => (
+                        <TouchableOpacity
+                          key={yr.key}
+                          style={[styles.subBtn, editPucYear === yr.key && styles.subBtnActive]}
+                          onPress={() => {
+                            setEditPucYear(yr.key);
+                            setEditChapter('');
+                            setEditChapterPickerOpen(false);
+                          }}
+                        >
+                          <Text style={[styles.subBtnText, editPucYear === yr.key && styles.subBtnTextActive]}>
+                            {yr.label}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </View>
+                )}
+
+                {(selectedExam === 'puc' || selectedExam === 'kcet') && (() => {
+                  const editChapters = getChaptersForExamSubject(selectedExam, editSubject, editPucYear);
+                  if (!editChapters.length) return null;
+                  return (
+                    <View>
+                      <Text style={styles.label}>Chapter (Optional — empty = Universal)</Text>
+                      <TouchableOpacity
+                        style={styles.chapterDropdownTrigger}
+                        onPress={() => setEditChapterPickerOpen((p) => !p)}
+                        activeOpacity={0.8}
+                      >
+                        <Text style={styles.chapterDropdownText} numberOfLines={1}>
+                          {editChapter ? editChapter : 'None (Universal — All Chapters)'}
+                        </Text>
+                        <Text style={styles.chapterDropdownArrow}>{editChapterPickerOpen ? '▲' : '▼'}</Text>
+                      </TouchableOpacity>
+
+                      {editChapterPickerOpen && (
+                        <View style={styles.chapterDropdownList}>
+                          <ScrollView nestedScrollEnabled style={{ maxHeight: 200 }}>
+                            <TouchableOpacity
+                              style={[styles.chapterOption, !editChapter && styles.chapterOptionActive]}
+                              onPress={() => {
+                                setEditChapter('');
+                                setEditChapterPickerOpen(false);
+                              }}
+                            >
+                              <Text style={[styles.chapterOptionText, !editChapter && styles.chapterOptionTextActive]}>
+                                None (Universal — All Chapters)
+                              </Text>
+                            </TouchableOpacity>
+                            {editChapters.map((ch, idx) => {
+                              const active = editChapter === ch;
+                              return (
+                                <TouchableOpacity
+                                  key={ch}
+                                  style={[styles.chapterOption, active && styles.chapterOptionActive]}
+                                  onPress={() => {
+                                    setEditChapter(ch);
+                                    setEditChapterPickerOpen(false);
+                                  }}
+                                >
+                                  <Text style={[styles.chapterOptionText, active && styles.chapterOptionTextActive]}>
+                                    {idx + 1}. {ch}
+                                  </Text>
+                                </TouchableOpacity>
+                              );
+                            })}
+                          </ScrollView>
+                        </View>
+                      )}
+                    </View>
+                  );
+                })()}
+
+                <View>
+                  <Text style={styles.label}>Access Type</Text>
+                  <View style={styles.accessBtns}>
+                    <TouchableOpacity
+                      style={[styles.accessBtn, editAccessType === 'free' && styles.accessBtnActive]}
+                      onPress={() => setEditAccessType('free')}
+                    >
+                      <Text style={[styles.accessBtnText, editAccessType === 'free' && styles.accessBtnTextActive]}>
+                        Free (Public)
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.accessBtn, editAccessType === 'paid' && styles.accessBtnActive]}
+                      onPress={() => setEditAccessType('paid')}
+                    >
+                      <Text style={[styles.accessBtnText, editAccessType === 'paid' && styles.accessBtnTextActive]}>
+                        Paid (Private)
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                <View>
+                  <Text style={styles.label}>PDF URL</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={editPdfUrl}
+                    onChangeText={setEditPdfUrl}
+                    placeholder="PDF URL"
+                    placeholderTextColor="#94a3b8"
+                  />
+                </View>
+
+                <View>
+                  <Text style={styles.label}>Type</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={editType}
+                    onChangeText={setEditType}
+                    placeholder="pdf / notes"
+                    placeholderTextColor="#94a3b8"
+                  />
+                </View>
+              </ScrollView>
+
+              <View style={styles.modalFooter}>
+                <TouchableOpacity
+                  style={styles.modalCancelBtn}
+                  onPress={() => setEditModalVisible(false)}
+                  disabled={editSaving}
+                >
+                  <Text style={styles.modalCancelText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.modalSaveBtn}
+                  onPress={saveEditMaterial}
+                  disabled={editSaving}
+                >
+                  <Text style={styles.modalSaveText}>{editSaving ? 'Saving...' : 'Save Changes'}</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
 
       </ScrollView>
     </SafeAreaView>
@@ -603,4 +895,55 @@ const styles = StyleSheet.create({
   chapterOptionActive: { backgroundColor: '#eff6ff' },
   chapterOptionText: { fontSize: 13, color: '#334155', fontWeight: '600' },
   chapterOptionTextActive: { color: '#1d4ed8', fontWeight: '800' },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    justifyContent: 'center',
+    padding: 16,
+  },
+  modalCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 20,
+    maxHeight: '88%',
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    backgroundColor: '#0f172a',
+  },
+  modalTitle: { fontSize: 16, fontWeight: '900', color: '#ffffff' },
+  modalCloseText: { fontSize: 18, fontWeight: '800', color: '#cbd5e1', paddingHorizontal: 4 },
+  modalBody: { padding: 16 },
+  modalFooter: {
+    flexDirection: 'row',
+    gap: 10,
+    padding: 14,
+    borderTopWidth: 1,
+    borderTopColor: '#e2e8f0',
+    backgroundColor: '#f8fafc',
+  },
+  modalCancelBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    alignItems: 'center',
+    backgroundColor: '#ffffff',
+  },
+  modalCancelText: { fontSize: 14, fontWeight: '700', color: '#475569' },
+  modalSaveBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 10,
+    alignItems: 'center',
+    backgroundColor: '#059669',
+  },
+  modalSaveText: { fontSize: 14, fontWeight: '800', color: '#ffffff' },
 });
