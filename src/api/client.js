@@ -2,6 +2,11 @@ import { API_BASE_URL } from '../config/env';
 
 const _getCache = new Map();
 const _inFlight = new Map();
+let _onSessionRevoked = null;
+
+export function setOnSessionRevoked(fn) {
+  _onSessionRevoked = typeof fn === 'function' ? fn : null;
+}
 
 /**
  * Clears all cached GET responses whose path starts with the given prefix.
@@ -65,6 +70,9 @@ export async function apiFetch(path, { token, method = 'GET', body, headers } = 
     }
 
     if (!res.ok) {
+      if (res.status === 401 && data?.code === 'SESSION_REVOKED' && _onSessionRevoked) {
+        _onSessionRevoked();
+      }
       const message = data?.message || `Request failed (${res.status})`;
       const error = new Error(message);
       error.status = res.status;

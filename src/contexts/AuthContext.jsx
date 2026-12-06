@@ -3,7 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { AppState } from 'react-native';
 import { authApi } from '../api/auth.js';
-import { apiFetch, clearApiCache } from '../api/client.js';
+import { apiFetch, clearApiCache, setOnSessionRevoked } from '../api/client.js';
 
 const storage = {
   async getItem(key) {
@@ -59,39 +59,25 @@ export function AuthProvider({ children }) {
         }
 
         let storedRole = await storage.getItem('kcet_role');
-        let sessionToken = '';
-        let sessionUserStr = '';
-        if (typeof window !== 'undefined' && window.sessionStorage) {
-          sessionToken = window.sessionStorage.getItem('kcet_admin_token') || '';
-          sessionUserStr = window.sessionStorage.getItem('kcet_admin_user') || '';
-          if (sessionToken && !storedRole) storedRole = 'admin';
+        const storedToken = queryToken || (await storage.getItem('kcet_token'));
+        const storedUserStr = await storage.getItem('kcet_user');
+        let parsedUser = null;
+        if (storedUserStr) {
+          try { parsedUser = JSON.parse(storedUserStr); } catch (_) { }
         }
 
-        if (storedRole === 'admin' && !queryToken && !sessionToken) {
-          await storage.deleteItem('kcet_token');
-          await storage.deleteItem('kcet_role');
-          await storage.deleteItem('kcet_user');
-        } else {
-          const storedToken = queryToken || sessionToken || (await storage.getItem('kcet_token'));
-          const storedUserStr = sessionUserStr || (await storage.getItem('kcet_user'));
-          let parsedUser = null;
-          if (storedUserStr) {
-            try { parsedUser = JSON.parse(storedUserStr); } catch (_) { }
+        if (storedToken) {
+          setToken(storedToken);
+          if (parsedUser) {
+            setUser(parsedUser);
           }
-
-          if (storedToken) {
-            setToken(storedToken);
-            if (parsedUser) {
-              setUser(parsedUser);
-            }
-            if (storedRole) setRole(storedRole);
-            if (queryToken) {
-              await storage.setItem('kcet_token', queryToken);
-              await storage.setItem('kcet_role', 'student');
-            }
-            // Sync fresh profile in background
-            refreshMe(storedToken);
+          if (storedRole) setRole(storedRole);
+          if (queryToken) {
+            await storage.setItem('kcet_token', queryToken);
+            await storage.setItem('kcet_role', 'student');
           }
+          // Sync fresh profile & verify session in background
+          refreshMe(storedToken);
         }
       } catch {
         // ignore
@@ -133,25 +119,6 @@ export function AuthProvider({ children }) {
     setRole(nextRole);
     if (nextUser) setUser(nextUser);
     try {
-      if (nextRole === 'admin') {
-        // Keep admin session in browser sessionStorage so F5 page refresh works, without persisting across browser restarts
-        if (typeof window !== 'undefined' && window.sessionStorage) {
-          if (nextToken) {
-            window.sessionStorage.setItem('kcet_admin_token', String(nextToken));
-            if (nextUser) window.sessionStorage.setItem('kcet_admin_user', JSON.stringify(nextUser));
-          } else {
-            window.sessionStorage.removeItem('kcet_admin_token');
-            window.sessionStorage.removeItem('kcet_admin_user');
-          }
-        }
-        await Promise.all([
-          storage.deleteItem('kcet_token'),
-          storage.deleteItem('kcet_role'),
-          storage.deleteItem('kcet_user'),
-        ]);
-        return;
-      }
-
       await Promise.all([
         nextToken ? storage.setItem('kcet_token', nextToken) : storage.deleteItem('kcet_token'),
         nextRole ? storage.setItem('kcet_role', nextRole) : storage.deleteItem('kcet_role'),
@@ -178,7 +145,12 @@ export function AuthProvider({ children }) {
         await storage.setItem('kcet_user', JSON.stringify(data.user));
       }
     } catch (e) {
-      console.error(e);
+      if (e?.status === 401) {
+        await logout();
+        router.replace('/login');
+      } else {
+        console.error(e);
+      }
     }
   }
 
@@ -218,7 +190,7 @@ export function AuthProvider({ children }) {
 
   async function verifyAdminLoginOtp({ email, otp }) {
     const data = await apiFetch('/api/auth/admin/login-verify', { method: 'POST', body: { email, otp } });
-    await persist(data.token, 'admin', data.user); // It skips saving to SecureStore for admin
+    await persist(data.token, 'admin', data.user);
     setUser(data.user);
     return data;
   }
@@ -249,6 +221,13 @@ export function AuthProvider({ children }) {
     clearApiCache();
     await persist('', '', null);
   }
+
+  useEffect(() => {
+    setOnSessionRevoked(() => {
+      logout().then(() => router.replace('/login'));
+    });
+    return () => setOnSessionRevoked(null);
+  }, [router]);
 
   useEffect(() => {
     if (token && !loading) {

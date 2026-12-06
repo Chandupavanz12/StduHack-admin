@@ -202,14 +202,40 @@ export default function LoginScreen() {
           <Text style={styles.otpLinkText}>Login with OTP</Text>
         </TouchableOpacity>
       ) : (
-        <TouchableOpacity
-          onPress={() => setAdminStep('details')}
-          style={styles.otpLinkBtn}
-          activeOpacity={0.75}
-        >
-          <Ionicons name="arrow-back" size={15} color="#059669" />
-          <Text style={styles.otpLinkText}>Back to credentials</Text>
-        </TouchableOpacity>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
+          <TouchableOpacity
+            onPress={() => {
+              setAdminStep('details');
+              setAdminOtp('');
+              setError('');
+            }}
+            style={styles.otpLinkBtn}
+            activeOpacity={0.75}
+          >
+            <Ionicons name="arrow-back" size={15} color="#059669" />
+            <Text style={styles.otpLinkText}>Back to Password</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={async () => {
+              if (busy) return;
+              setError('');
+              setBusy(true);
+              try {
+                await loginAdmin({ email, password });
+              } catch (err) {
+                setError(err?.message || 'Failed to resend OTP');
+              } finally {
+                setBusy(false);
+              }
+            }}
+            style={styles.otpLinkBtn}
+            activeOpacity={0.75}
+          >
+            <Ionicons name="refresh" size={15} color="#059669" />
+            <Text style={styles.otpLinkText}>Resend OTP</Text>
+          </TouchableOpacity>
+        </View>
       )}
     </AdminAuthShell>
   );
