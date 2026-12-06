@@ -1,5 +1,4 @@
 import * as FileSystem from 'expo-file-system/legacy';
-import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -18,6 +17,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch } from '../api/client.js';
 import { useAuth } from '../contexts/AuthContext.jsx';
+import { generateResultsPdf } from '../utils/pdfGenerator.js';
 
 const AUG_2026_CUTOFF_MS = new Date('2026-08-01T00:00:00.000Z').getTime();
 
@@ -105,6 +105,13 @@ export default function AdminResultsScreen() {
 
   const [allStudents, setAllStudents] = useState([]);
   const [studentsLoading, setStudentsLoading] = useState(false);
+  const [resultsLimit, setResultsLimit] = useState(50);
+  const [absentLimit, setAbsentLimit] = useState(50);
+
+  useEffect(() => {
+    setResultsLimit(50);
+    setAbsentLimit(50);
+  }, [testId, examFilter, regFilter, attendanceFilter, searchQuery]);
 
   useEffect(() => {
     (async () => {
@@ -134,10 +141,10 @@ export default function AdminResultsScreen() {
 
   useEffect(() => {
     if (!testId) {
-      setAllStudents([]);
       setAttendanceFilter('all');
       return;
     }
+    if (allStudents.length > 0) return;
     (async () => {
       setStudentsLoading(true);
       try {
@@ -149,7 +156,7 @@ export default function AdminResultsScreen() {
         setStudentsLoading(false);
       }
     })();
-  }, [token, testId]);
+  }, [token, testId, allStudents.length]);
 
   const filteredTests = useMemo(
     () =>
@@ -229,6 +236,50 @@ export default function AdminResultsScreen() {
         ? 'Registered After Aug 2026'
         : 'All Registration Dates';
 
+  const saveFileDirectly = async ({ fileName, mimeType, content, isBase64 = false, bytes = null }) => {
+    if (Platform.OS === 'web') {
+      const blob = bytes
+        ? new Blob([bytes], { type: mimeType })
+        : new Blob([content], { type: `${mimeType};charset=utf-8;` });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', fileName);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      return;
+    }
+
+    const encoding = isBase64 ? FileSystem.EncodingType.Base64 : FileSystem.EncodingType.UTF8;
+    if (Platform.OS === 'android' && FileSystem.StorageAccessFramework) {
+      try {
+        const perm = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
+        if (perm.granted) {
+          const destUri = await FileSystem.StorageAccessFramework.createFileAsync(
+            perm.directoryUri,
+            fileName,
+            mimeType
+          );
+          await FileSystem.writeAsStringAsync(destUri, content, { encoding });
+          Alert.alert('Downloaded', `${fileName} saved to selected folder.`);
+          return;
+        }
+      } catch (safErr) {
+        console.warn('SAF save fallback:', safErr?.message || safErr);
+      }
+    }
+
+    const fileUri = `${FileSystem.cacheDirectory}${fileName}`;
+    await FileSystem.writeAsStringAsync(fileUri, content, { encoding });
+    if (await Sharing.isAvailableAsync()) {
+      await Sharing.shareAsync(fileUri, { mimeType, dialogTitle: `Save ${fileName}` });
+    } else {
+      Alert.alert('Saved', `File saved to: ${fileUri}`);
+    }
+  };
+
   const handleExportExcel = async () => {
     try {
       setExportingType('excel');
@@ -253,12 +304,12 @@ export default function AdminResultsScreen() {
 
       if (includeAttended) {
         filteredResults.forEach((r, idx) => {
-          const regDate = r.student_created_at ? new Date(r.student_created_at).toLocaleDateString() : '—';
-          const subDate = r.date ? new Date(r.date).toLocaleDateString() : '—';
+          const regDate = r.student_created_at ? new Date(r.student_created_at).toLocaleDateString() : '-';
+          const subDate = r.date ? new Date(r.date).toLocaleDateString() : '-';
           rows.push(
             [
               'Attended',
-              testId ? `#${r.rank || idx + 1}` : '—',
+              testId ? `#${r.rank || idx + 1}` : '-',
               String(r.exam || 'agri').toUpperCase(),
               r.test_title || selectedTestLabel,
               r.student_name || 'Student',
@@ -277,20 +328,20 @@ export default function AdminResultsScreen() {
 
       if (includeNotAttended) {
         notAttended.forEach((s) => {
-          const regDate = s.createdAt || s.created_at ? new Date(s.createdAt || s.created_at).toLocaleDateString() : '—';
+          const regDate = s.createdAt || s.created_at ? new Date(s.createdAt || s.created_at).toLocaleDateString() : '-';
           rows.push(
             [
               'Did Not Attend',
-              '—',
+              '-',
               examFilter === 'all' ? 'TEST' : examFilter.toUpperCase(),
               selectedTestLabel,
               s.name || 'Student',
               s.email || '',
               regDate,
-              '—',
-              '—',
-              '—',
-              '—',
+              '-',
+              '-',
+              '-',
+              '-',
             ]
               .map(escapeCsvCell)
               .join(',')
@@ -305,28 +356,9 @@ export default function AdminResultsScreen() {
 
       const csvContent = '\uFEFF' + rows.join('\r\n');
       const fileName = `results_${examFilter}_${regFilter}_${Date.now()}.csv`;
-
-      if (Platform.OS === 'web') {
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.setAttribute('download', fileName);
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
-      } else {
-        const fileUri = `${FileSystem.cacheDirectory}${fileName}`;
-        await FileSystem.writeAsStringAsync(fileUri, csvContent, { encoding: FileSystem.EncodingType.UTF8 });
-        if (await Sharing.isAvailableAsync()) {
-          await Sharing.shareAsync(fileUri, { mimeType: 'text/csv', dialogTitle: 'Export Excel / CSV Results' });
-        } else {
-          Alert.alert('Saved', `Excel CSV saved to: ${fileUri}`);
-        }
-      }
+      await saveFileDirectly({ fileName, mimeType: 'text/csv', content: csvContent });
     } catch (err) {
-      Alert.alert('Export Failed', err?.message || 'Failed to generate Excel CSV file');
+      Alert.alert('Export Failed', err?.message || 'Failed to download Excel CSV file');
     } finally {
       setExportingType(null);
     }
@@ -346,108 +378,75 @@ export default function AdminResultsScreen() {
         return;
       }
 
-      const attendedRowsHtml = includeAttended
-        ? filteredResults
-            .map((r, idx) => {
-              const regDate = r.student_created_at ? new Date(r.student_created_at).toLocaleDateString() : '—';
-              const subDate = r.date ? new Date(r.date).toLocaleDateString() : '—';
-              return `<tr>
-                <td>${testId ? `#${r.rank || idx + 1}` : '—'}</td>
-                <td>${escapeHtml(String(r.exam || 'agri').toUpperCase())}</td>
-                <td>${escapeHtml(r.student_name || 'Student')}<br/><span class="sub">${escapeHtml(r.student_email || '')}</span></td>
-                <td>${escapeHtml(regDate)}</td>
-                <td class="num"><strong>${escapeHtml(r.score ?? 0)}</strong></td>
-                <td class="num">${escapeHtml(r.accuracy ?? 0)}%</td>
-                <td class="num">${escapeHtml(r.time_taken_sec ?? 0)}s</td>
-                <td>${escapeHtml(subDate)}</td>
-              </tr>`;
-            })
-            .join('')
-        : '';
-
-      const notAttendedRowsHtml = includeNotAttended
-        ? notAttended
-            .map((s, idx) => {
-              const regDate = s.createdAt || s.created_at ? new Date(s.createdAt || s.created_at).toLocaleDateString() : '—';
-              return `<tr>
-                <td>${idx + 1}</td>
-                <td>${escapeHtml(s.name || 'Student')}</td>
-                <td>${escapeHtml(s.email || '')}</td>
-                <td>${escapeHtml(regDate)}</td>
-                <td><span class="absent">Did Not Attend</span></td>
-              </tr>`;
-            })
-            .join('')
-        : '';
-
-      const html = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0f172a; padding: 24px; }
-    h1 { margin: 0 0 4px; font-size: 20px; color: #0f172a; }
-    .meta { font-size: 12px; color: #475569; margin-bottom: 16px; }
-    .kpis { display: flex; gap: 12px; margin-bottom: 18px; }
-    .kpi { flex: 1; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; }
-    .kpi-label { font-size: 10px; text-transform: uppercase; color: #64748b; font-weight: 700; }
-    .kpi-val { font-size: 18px; font-weight: 800; color: #0f172a; margin-top: 2px; }
-    h2 { font-size: 15px; margin: 18px 0 8px; color: #1e293b; border-bottom: 2px solid #e2e8f0; padding-bottom: 4px; }
-    table { width: 100%; border-collapse: collapse; font-size: 11px; }
-    th { background: #0f172a; color: #ffffff; text-align: left; padding: 8px 6px; font-weight: 700; }
-    td { padding: 7px 6px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
-    tr:nth-child(even) td { background: #f8fafc; }
-    .num { text-align: right; }
-    .sub { font-size: 10px; color: #64748b; }
-    .absent { color: #b91c1c; font-weight: 700; }
-  </style>
-</head>
-<body>
-  <h1>StudyHack — Test Results Report</h1>
-  <div class="meta">
-    <strong>Test:</strong> ${escapeHtml(selectedTestLabel)} &nbsp;|&nbsp;
-    <strong>Filter:</strong> ${escapeHtml(regFilterLabel)} &nbsp;|&nbsp;
-    <strong>Generated:</strong> ${escapeHtml(new Date().toLocaleString())}
-  </div>
-  <div class="kpis">
-    <div class="kpi"><div class="kpi-label">Attended</div><div class="kpi-val">${includeAttended ? filteredResults.length : 0}</div></div>
-    <div class="kpi"><div class="kpi-label">Did Not Attend</div><div class="kpi-val">${includeNotAttended ? notAttended.length : '—'}</div></div>
-    <div class="kpi"><div class="kpi-label">Top Score</div><div class="kpi-val">${topScore}</div></div>
-    <div class="kpi"><div class="kpi-label">Avg Accuracy</div><div class="kpi-val">${avgAccuracy}%</div></div>
-  </div>
-  ${
-    includeAttended
-      ? `<h2>Attended Students (${filteredResults.length})</h2>
-         <table>
-           <thead><tr><th>Rank</th><th>Exam</th><th>Student</th><th>Registered</th><th class="num">Score</th><th class="num">Accuracy</th><th class="num">Time</th><th>Submitted</th></tr></thead>
-           <tbody>${attendedRowsHtml || '<tr><td colspan="8">No attended records match the filter.</td></tr>'}</tbody>
-         </table>`
-      : ''
-  }
-  ${
-    includeNotAttended
-      ? `<h2>Did Not Attend (${notAttended.length})</h2>
-         <table>
-           <thead><tr><th>#</th><th>Student Name</th><th>Email</th><th>Registered Date</th><th>Status</th></tr></thead>
-           <tbody>${notAttendedRowsHtml || '<tr><td colspan="5">No absent students match the filter.</td></tr>'}</tbody>
-         </table>`
-      : ''
-  }
-</body>
-</html>`;
-
-      if (Platform.OS === 'web') {
-        await Print.printAsync({ html });
-      } else {
-        const { uri } = await Print.printToFileAsync({ html });
-        if (await Sharing.isAvailableAsync()) {
-          await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: 'Export PDF Results Report' });
-        } else {
-          Alert.alert('PDF Saved', `PDF report saved to: ${uri}`);
-        }
+      const sections = [];
+      if (includeAttended) {
+        sections.push({
+          heading: `Attended Students (${filteredResults.length})`,
+          columns: [
+            { label: 'Rank', width: 7 },
+            { label: 'Exam', width: 7 },
+            { label: 'Student Name', width: 22 },
+            { label: 'Email', width: 26 },
+            { label: 'Reg Date', width: 12 },
+            { label: 'Score', width: 8 },
+            { label: 'Acc%', width: 7 },
+            { label: 'Time', width: 9 },
+          ],
+          rows: filteredResults.map((r, idx) => [
+            testId ? `#${r.rank || idx + 1}` : '-',
+            String(r.exam || 'agri').toUpperCase(),
+            r.student_name || 'Student',
+            r.student_email || '',
+            r.student_created_at ? new Date(r.student_created_at).toLocaleDateString() : '-',
+            r.score ?? 0,
+            `${r.accuracy ?? 0}%`,
+            `${r.time_taken_sec ?? 0}s`,
+          ]),
+        });
       }
+
+      if (includeNotAttended) {
+        sections.push({
+          heading: `Did Not Attend (${notAttended.length})`,
+          columns: [
+            { label: '#', width: 6 },
+            { label: 'Student Name', width: 28 },
+            { label: 'Email', width: 34 },
+            { label: 'Reg Date', width: 14 },
+            { label: 'Status', width: 16 },
+          ],
+          rows: notAttended.map((s, idx) => [
+            idx + 1,
+            s.name || 'Student',
+            s.email || '',
+            s.createdAt || s.created_at ? new Date(s.createdAt || s.created_at).toLocaleDateString() : '-',
+            'Did Not Attend',
+          ]),
+        });
+      }
+
+      const { base64, bytes } = generateResultsPdf({
+        title: 'StudyHack - Test Results Report',
+        subtitle: `Test: ${selectedTestLabel} | Filter: ${regFilterLabel} | ${new Date().toLocaleDateString()}`,
+        kpis: [
+          { label: 'Attended', value: includeAttended ? filteredResults.length : 0 },
+          { label: 'Did Not Attend', value: includeNotAttended ? notAttended.length : '-' },
+          { label: 'Top Score', value: topScore },
+          { label: 'Avg Accuracy', value: `${avgAccuracy}%` },
+        ],
+        sections,
+      });
+
+      const fileName = `results_${examFilter}_${regFilter}_${Date.now()}.pdf`;
+      await saveFileDirectly({
+        fileName,
+        mimeType: 'application/pdf',
+        content: base64,
+        isBase64: true,
+        bytes,
+      });
     } catch (err) {
-      Alert.alert('PDF Export Failed', err?.message || 'Failed to generate PDF report');
+      Alert.alert('PDF Export Failed', err?.message || 'Failed to download PDF report');
     } finally {
       setExportingType(null);
     }
@@ -644,7 +643,7 @@ export default function AdminResultsScreen() {
                       <Text style={[styles.th, { width: 68 }]}>Time</Text>
                       <Text style={[styles.th, { width: 92 }]}>Submitted</Text>
                     </View>
-                    {filteredResults.map((r, i) => {
+                    {filteredResults.slice(0, resultsLimit).map((r, i) => {
                       const ex = String(r.exam || 'agri').toLowerCase();
                       const regDate = r.student_created_at
                         ? new Date(r.student_created_at).toLocaleDateString()
@@ -710,6 +709,17 @@ export default function AdminResultsScreen() {
                   </View>
                 </ScrollView>
               )}
+              {!loading && filteredResults.length > resultsLimit && (
+                <TouchableOpacity
+                  style={styles.loadMoreBtn}
+                  onPress={() => setResultsLimit((n) => n + 50)}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.loadMoreBtnText}>
+                    Show 50 More ({filteredResults.length - resultsLimit} remaining)
+                  </Text>
+                </TouchableOpacity>
+              )}
             </View>
           </View>
         )}
@@ -738,7 +748,7 @@ export default function AdminResultsScreen() {
                 </View>
               ) : (
                 <View style={styles.missingList}>
-                  {notAttended.map((s) => {
+                  {notAttended.slice(0, absentLimit).map((s) => {
                     const regDate = s.createdAt || s.created_at
                       ? new Date(s.createdAt || s.created_at).toLocaleDateString()
                       : '—';
@@ -760,6 +770,17 @@ export default function AdminResultsScreen() {
                     );
                   })}
                 </View>
+              )}
+              {!studentsLoading && notAttended.length > absentLimit && (
+                <TouchableOpacity
+                  style={styles.loadMoreBtn}
+                  onPress={() => setAbsentLimit((n) => n + 50)}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.loadMoreBtnText}>
+                    Show 50 More ({notAttended.length - absentLimit} remaining)
+                  </Text>
+                </TouchableOpacity>
               )}
             </View>
           </View>
@@ -979,6 +1000,16 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   regDateBadgeText: { fontSize: 11, fontWeight: '700', color: '#475569' },
+  loadMoreBtn: {
+    marginTop: 12,
+    paddingVertical: 11,
+    borderRadius: 10,
+    backgroundColor: '#eef2ff',
+    borderWidth: 1,
+    borderColor: '#c7d2fe',
+    alignItems: 'center',
+  },
+  loadMoreBtnText: { fontSize: 13, fontWeight: '800', color: '#4338ca' },
 
   dropBtn: {
     flexDirection: 'row',
