@@ -12,6 +12,7 @@
       "supportsTablet": true
     },
     "android": {
+      "versionCode": 1,
       "permissions": [
         "NOTIFICATIONS",
         "POST_NOTIFICATIONS",
@@ -55,7 +56,10 @@
       "reactCompiler": true
     },
     "extra": {
-      "router": {}
+      "router": {},
+      "eas": {
+        "projectId": "71104ea3-e561-418b-847a-cd9f15a3f0c6"
+      }
     }
   }
 }
