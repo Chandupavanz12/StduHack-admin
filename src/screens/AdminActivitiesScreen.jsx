@@ -26,7 +26,7 @@ const EXAM_TABS = [
 const EXAM_SUBJECTS = {
   puc: ['Physics', 'Chemistry', 'Mathematics', 'Biology'],
   kcet: ['Physics', 'Chemistry', 'Mathematics', 'Biology'],
-  neet: ['Physics', 'Chemistry', 'Biology'],
+  neet: ['Physics', 'Chemistry', 'Botany', 'Zoology'],
   agri: ['General'],
 };
 

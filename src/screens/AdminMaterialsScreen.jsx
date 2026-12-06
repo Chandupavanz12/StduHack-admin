@@ -13,7 +13,7 @@ import { useAuth } from '../contexts/AuthContext.jsx';
 const EXAM_SUBJECTS = {
   puc: ['Physics', 'Chemistry', 'Mathematics', 'Biology'],
   kcet: ['Physics', 'Chemistry', 'Mathematics', 'Biology'],
-  neet: ['Physics', 'Chemistry', 'Biology'], // Strictly NO Mathematics!
+  neet: ['Physics', 'Chemistry', 'Botany', 'Zoology'], // Strictly NO Mathematics!
   agri: ['General'],
 };
 
@@ -92,8 +92,8 @@ export default function AdminMaterialsScreen() {
             pdf_url: editPdfUrl.trim(),
             type: editType.trim() || 'pdf',
             is_free: editAccessType === 'free',
-            chapter: selectedExam === 'puc' || selectedExam === 'kcet' ? editChapter || null : null,
-            puc_year: selectedExam === 'kcet' ? editPucYear : selectedExam === 'puc' ? '2nd_puc' : null,
+            chapter: selectedExam !== 'agri' ? editChapter || null : null,
+            puc_year: selectedExam === 'kcet' || selectedExam === 'neet' ? editPucYear : selectedExam === 'puc' ? '2nd_puc' : null,
           },
         });
       } else {
@@ -326,10 +326,10 @@ export default function AdminMaterialsScreen() {
               </View>
             )}
 
-            {/* 1st PUC / 2nd PUC Toggle for KCET */}
-            {selectedExam === 'kcet' && (
+            {/* 1st PUC / 2nd PUC Toggle for KCET & NEET */}
+            {(selectedExam === 'kcet' || selectedExam === 'neet') && (
               <View style={{ marginTop: 12 }}>
-                <Text style={styles.label}>2b. PUC Year (KCET)</Text>
+                <Text style={styles.label}>2b. PUC Year ({selectedExam.toUpperCase()})</Text>
                 <View style={styles.subRow}>
                   {[
                     { key: '1st_puc', label: '1st PUC' },
@@ -353,8 +353,8 @@ export default function AdminMaterialsScreen() {
               </View>
             )}
 
-            {/* Optional Predefined Chapter Selector for PUC & KCET */}
-            {(selectedExam === 'puc' || selectedExam === 'kcet') && chaptersForSelection.length > 0 && (
+            {/* Optional Predefined Chapter Selector for PUC, KCET & NEET */}
+            {selectedExam !== 'agri' && chaptersForSelection.length > 0 && (
               <View style={{ marginTop: 12 }}>
                 <Text style={styles.label}>2c. Chapter (Optional — leave empty for Universal)</Text>
                 <TouchableOpacity
@@ -546,13 +546,13 @@ export default function AdminMaterialsScreen() {
           }}
           listTransform={(m) => {
             const yrLabel =
-              selectedExam === 'kcet' && m.puc_year === '1st_puc'
+              (selectedExam === 'kcet' || selectedExam === 'neet') && m.puc_year === '1st_puc'
                 ? '1st PUC • '
-                : selectedExam === 'kcet' && m.puc_year === '2nd_puc'
+                : (selectedExam === 'kcet' || selectedExam === 'neet') && m.puc_year === '2nd_puc'
                   ? '2nd PUC • '
                   : '';
             const chLabel =
-              selectedExam === 'puc' || selectedExam === 'kcet'
+              selectedExam !== 'agri'
                 ? m.chapter
                   ? ` • ${yrLabel}${m.chapter}`
                   : ' • Universal (All Chapters)'
@@ -580,8 +580,8 @@ export default function AdminMaterialsScreen() {
                   thumbnail_url: thumbnailUrl || null,
                   type: data.type || 'pdf',
                   is_free: (data.accessType || accessType) === 'free',
-                  chapter: selectedExam === 'puc' || selectedExam === 'kcet' ? selectedChapter || null : null,
-                  puc_year: selectedExam === 'kcet' ? selectedPucYear : selectedExam === 'puc' ? '2nd_puc' : null,
+                  chapter: selectedExam !== 'agri' ? selectedChapter || null : null,
+                  puc_year: selectedExam === 'kcet' || selectedExam === 'neet' ? selectedPucYear : selectedExam === 'puc' ? '2nd_puc' : null,
                 },
               });
             } else {
@@ -671,9 +671,9 @@ export default function AdminMaterialsScreen() {
                   )}
                 </View>
 
-                {selectedExam === 'kcet' && (
+                {(selectedExam === 'kcet' || selectedExam === 'neet') && (
                   <View>
-                    <Text style={styles.label}>PUC Year (KCET)</Text>
+                    <Text style={styles.label}>PUC Year ({selectedExam.toUpperCase()})</Text>
                     <View style={styles.subRow}>
                       {[
                         { key: '1st_puc', label: '1st PUC' },
@@ -697,7 +697,7 @@ export default function AdminMaterialsScreen() {
                   </View>
                 )}
 
-                {(selectedExam === 'puc' || selectedExam === 'kcet') && (() => {
+                {selectedExam !== 'agri' && (() => {
                   const editChapters = getChaptersForExamSubject(selectedExam, editSubject, editPucYear);
                   if (!editChapters.length) return null;
                   return (

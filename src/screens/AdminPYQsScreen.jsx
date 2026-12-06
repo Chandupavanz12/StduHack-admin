@@ -10,7 +10,7 @@ import { useAuth } from '../contexts/AuthContext.jsx';
 const EXAM_SUBJECTS = {
   puc: ['Physics', 'Chemistry', 'Mathematics', 'Biology'],
   kcet: ['Physics', 'Chemistry', 'Mathematics', 'Biology'],
-  neet: ['Physics', 'Chemistry', 'Biology'], // Strictly NO Mathematics
+  neet: ['Physics', 'Chemistry', 'Botany', 'Zoology'], // Strictly NO Mathematics
   agri: ['General'],
 };
 
