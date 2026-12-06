@@ -1,5 +1,3 @@
-import * as FileSystem from 'expo-file-system/legacy';
-import * as Sharing from 'expo-sharing';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -105,12 +103,12 @@ export default function AdminResultsScreen() {
 
   const [allStudents, setAllStudents] = useState([]);
   const [studentsLoading, setStudentsLoading] = useState(false);
-  const [resultsLimit, setResultsLimit] = useState(50);
-  const [absentLimit, setAbsentLimit] = useState(50);
+  const [resultsLimit, setResultsLimit] = useState(25);
+  const [absentLimit, setAbsentLimit] = useState(25);
 
   useEffect(() => {
-    setResultsLimit(50);
-    setAbsentLimit(50);
+    setResultsLimit(25);
+    setAbsentLimit(25);
   }, [testId, examFilter, regFilter, attendanceFilter, searchQuery]);
 
   useEffect(() => {
@@ -252,6 +250,8 @@ export default function AdminResultsScreen() {
       return;
     }
 
+    const FileSystem = require('expo-file-system/legacy');
+    const Sharing = require('expo-sharing');
     const encoding = isBase64 ? FileSystem.EncodingType.Base64 : FileSystem.EncodingType.UTF8;
     if (Platform.OS === 'android' && FileSystem.StorageAccessFramework) {
       try {
@@ -712,11 +712,11 @@ export default function AdminResultsScreen() {
               {!loading && filteredResults.length > resultsLimit && (
                 <TouchableOpacity
                   style={styles.loadMoreBtn}
-                  onPress={() => setResultsLimit((n) => n + 50)}
+                  onPress={() => setResultsLimit((n) => n + 25)}
                   activeOpacity={0.8}
                 >
                   <Text style={styles.loadMoreBtnText}>
-                    Show 50 More ({filteredResults.length - resultsLimit} remaining)
+                    Show 25 More ({filteredResults.length - resultsLimit} remaining)
                   </Text>
                 </TouchableOpacity>
               )}
@@ -774,11 +774,11 @@ export default function AdminResultsScreen() {
               {!studentsLoading && notAttended.length > absentLimit && (
                 <TouchableOpacity
                   style={styles.loadMoreBtn}
-                  onPress={() => setAbsentLimit((n) => n + 50)}
+                  onPress={() => setAbsentLimit((n) => n + 25)}
                   activeOpacity={0.8}
                 >
                   <Text style={styles.loadMoreBtnText}>
-                    Show 50 More ({notAttended.length - absentLimit} remaining)
+                    Show 25 More ({notAttended.length - absentLimit} remaining)
                   </Text>
                 </TouchableOpacity>
               )}
@@ -852,8 +852,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   kpiCard: {
-    flex: 1,
-    minWidth: '46%',
+    width: '48%',
     backgroundColor: '#ffffff',
     borderRadius: 14,
     padding: 13,
@@ -923,7 +922,7 @@ const styles = StyleSheet.create({
   emptyText: { color: '#64748b', fontWeight: '600', textAlign: 'center' },
 
   tableScroll: { marginTop: 4 },
-  table: { minWidth: '100%', borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: '#e2e8f0' },
+  table: { borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: '#e2e8f0' },
   tableRowHeader: {
     flexDirection: 'row',
     backgroundColor: '#0f172a',
