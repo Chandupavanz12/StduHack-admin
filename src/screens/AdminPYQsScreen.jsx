@@ -329,22 +329,42 @@ export default function AdminPYQsScreen() {
           fields={fields}
           renderItemActions={(item) => {
             const isInactive = String(item.status || 'active').toLowerCase() === 'inactive';
+            const isFree =
+              item.is_free === true ||
+              item.isFree === true ||
+              String(item.accessType || item.access_type || '').toLowerCase() === 'free';
             return (
-              <TouchableOpacity
-                onPress={() => togglePyqStatus(item)}
-                style={{
-                  backgroundColor: isInactive ? '#fef2f2' : '#ecfdf5',
-                  borderWidth: 1,
-                  borderColor: isInactive ? '#fecaca' : '#a7f3d0',
-                  paddingHorizontal: 10,
-                  paddingVertical: 6,
-                  borderRadius: 8,
-                }}
-              >
-                <Text style={{ fontSize: 12, fontWeight: '700', color: isInactive ? '#b91c1c' : '#059669' }}>
-                  {isInactive ? 'Inactive (Activate)' : 'Active (Deactivate)'}
-                </Text>
-              </TouchableOpacity>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <View
+                  style={{
+                    backgroundColor: isFree ? '#dcfce7' : '#fef3c7',
+                    borderWidth: 1,
+                    borderColor: isFree ? '#86efac' : '#fde68a',
+                    paddingHorizontal: 8,
+                    paddingVertical: 5,
+                    borderRadius: 8,
+                  }}
+                >
+                  <Text style={{ fontSize: 11, fontWeight: '800', color: isFree ? '#15803d' : '#b45309' }}>
+                    {isFree ? '🆓 FREE' : '🔒 PAID'}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => togglePyqStatus(item)}
+                  style={{
+                    backgroundColor: isInactive ? '#fef2f2' : '#ecfdf5',
+                    borderWidth: 1,
+                    borderColor: isInactive ? '#fecaca' : '#a7f3d0',
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                    borderRadius: 8,
+                  }}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: isInactive ? '#b91c1c' : '#059669' }}>
+                    {isInactive ? 'Inactive (Activate)' : 'Active (Deactivate)'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
             );
           }}
           initialForm={{

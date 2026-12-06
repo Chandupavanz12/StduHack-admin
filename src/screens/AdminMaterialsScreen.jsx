@@ -57,7 +57,7 @@ export default function AdminMaterialsScreen() {
 
     const resolvedAccess =
       item.is_free === false ||
-      String(item.accessType || item.access_type || '').toLowerCase() === 'paid'
+        String(item.accessType || item.access_type || '').toLowerCase() === 'paid'
         ? 'paid'
         : 'free';
 
@@ -499,14 +499,18 @@ export default function AdminMaterialsScreen() {
           fields={fields}
           renderItemActions={(item) => {
             const isInactive = String(item.status || 'active').toLowerCase() === 'inactive';
+            const isFree =
+              item.is_free === true ||
+              item.isFree === true ||
+              String(item.accessType || item.access_type || '').toLowerCase() === 'free';
             const rawThumb = item.thumbnailUrl || item.thumbnail_url || '';
             const thumbUri = rawThumb
               ? (String(rawThumb).startsWith('http') || String(rawThumb).startsWith('data:')
-                  ? rawThumb
-                  : `${API_BASE_URL}${String(rawThumb).startsWith('/') ? '' : '/'}${rawThumb}`)
+                ? rawThumb
+                : `${API_BASE_URL}${String(rawThumb).startsWith('/') ? '' : '/'}${rawThumb}`)
               : '';
             return (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 {!!thumbUri && (
                   <Image
                     source={{ uri: thumbUri }}
@@ -514,6 +518,20 @@ export default function AdminMaterialsScreen() {
                     resizeMode="contain"
                   />
                 )}
+                <View
+                  style={{
+                    backgroundColor: isFree ? '#dcfce7' : '#fef3c7',
+                    borderWidth: 1,
+                    borderColor: isFree ? '#86efac' : '#fde68a',
+                    paddingHorizontal: 8,
+                    paddingVertical: 5,
+                    borderRadius: 8,
+                  }}
+                >
+                  <Text style={{ fontSize: 11, fontWeight: '800', color: isFree ? '#15803d' : '#b45309' }}>
+                    {isFree ? '🆓 FREE' : '🔒 PAID'}
+                  </Text>
+                </View>
                 <TouchableOpacity
                   onPress={() => toggleMaterialStatus(item)}
                   style={{

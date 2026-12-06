@@ -299,6 +299,25 @@ export default function AdminTestsScreen() {
                               <Text style={{ fontSize: 10.5, fontWeight: '900', color: '#b45309' }}>⏰ ENDED</Text>
                             </View>
                           )}
+                          {(() => {
+                            const isFree = t.isFree === true || t.is_free === true;
+                            return (
+                              <View
+                                style={{
+                                  backgroundColor: isFree ? '#dcfce7' : '#fef3c7',
+                                  paddingHorizontal: 8,
+                                  paddingVertical: 3,
+                                  borderRadius: 8,
+                                  borderWidth: 1,
+                                  borderColor: isFree ? '#86efac' : '#fde68a',
+                                }}
+                              >
+                                <Text style={{ fontSize: 10.5, fontWeight: '900', color: isFree ? '#15803d' : '#b45309' }}>
+                                  {isFree ? '🆓 FREE' : '🔒 PAID'}
+                                </Text>
+                              </View>
+                            );
+                          })()}
                         </View>
                         <Text style={styles.testTitle}>{t.displayTitle || t.title}</Text>
                         <Text style={styles.testMeta}>Questions: {t.questionCount} • {t.perQuestionSeconds}s • +{t.marksCorrect}</Text>
