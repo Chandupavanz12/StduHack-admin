@@ -7,6 +7,7 @@ import { apiFetch, uploadFormDataWithProgress } from '../api/client.js';
 import AdminCRUDPage from '../components/AdminCRUDPage.jsx';
 import ReorderModal from '../components/ReorderModal.jsx';
 import { API_BASE_URL } from '../config/env.js';
+import { getChaptersForExamSubject } from '../constants/chapters.js';
 import { useAuth } from '../contexts/AuthContext.jsx';
 
 const EXAM_SUBJECTS = {
@@ -20,6 +21,9 @@ export default function AdminMaterialsScreen() {
   const { token } = useAuth();
   const [selectedExam, setSelectedExam] = useState('agri'); // 'agri' | 'puc' | 'kcet' | 'neet'
   const [selectedSubject, setSelectedSubject] = useState('General');
+  const [selectedPucYear, setSelectedPucYear] = useState('2nd_puc'); // '1st_puc' | '2nd_puc' (for KCET)
+  const [selectedChapter, setSelectedChapter] = useState('');
+  const [chapterPickerOpen, setChapterPickerOpen] = useState(false);
   const [pdfUrl, setPdfUrl] = useState('');
   const [thumbnailUrl, setThumbnailUrl] = useState('');
   const [accessType, setAccessType] = useState('free');
@@ -180,6 +184,7 @@ export default function AdminMaterialsScreen() {
   ];
 
   const subjectsForExam = EXAM_SUBJECTS[selectedExam] || ['General'];
+  const chaptersForSelection = getChaptersForExamSubject(selectedExam, selectedSubject, selectedPucYear);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -202,6 +207,8 @@ export default function AdminMaterialsScreen() {
                   onPress={() => {
                     setSelectedExam(ex);
                     setSelectedSubject(EXAM_SUBJECTS[ex]?.[0] || 'General');
+                    setSelectedChapter('');
+                    setChapterPickerOpen(false);
                   }}
                 >
                   <Text style={[styles.examBtnText, selectedExam === ex && styles.examBtnTextActive]}>
@@ -220,7 +227,11 @@ export default function AdminMaterialsScreen() {
                     <TouchableOpacity
                       key={sub}
                       style={[styles.subBtn, selectedSubject === sub && styles.subBtnActive]}
-                      onPress={() => setSelectedSubject(sub)}
+                      onPress={() => {
+                        setSelectedSubject(sub);
+                        setSelectedChapter('');
+                        setChapterPickerOpen(false);
+                      }}
                     >
                       <Text style={[styles.subBtnText, selectedSubject === sub && styles.subBtnTextActive]}>
                         {sub}
@@ -228,6 +239,85 @@ export default function AdminMaterialsScreen() {
                     </TouchableOpacity>
                   ))}
                 </View>
+              </View>
+            )}
+
+            {/* 1st PUC / 2nd PUC Toggle for KCET */}
+            {selectedExam === 'kcet' && (
+              <View style={{ marginTop: 12 }}>
+                <Text style={styles.label}>2b. PUC Year (KCET)</Text>
+                <View style={styles.subRow}>
+                  {[
+                    { key: '1st_puc', label: '1st PUC' },
+                    { key: '2nd_puc', label: '2nd PUC' },
+                  ].map((yr) => (
+                    <TouchableOpacity
+                      key={yr.key}
+                      style={[styles.subBtn, selectedPucYear === yr.key && styles.subBtnActive]}
+                      onPress={() => {
+                        setSelectedPucYear(yr.key);
+                        setSelectedChapter('');
+                        setChapterPickerOpen(false);
+                      }}
+                    >
+                      <Text style={[styles.subBtnText, selectedPucYear === yr.key && styles.subBtnTextActive]}>
+                        {yr.label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+            )}
+
+            {/* Optional Predefined Chapter Selector for PUC & KCET */}
+            {(selectedExam === 'puc' || selectedExam === 'kcet') && chaptersForSelection.length > 0 && (
+              <View style={{ marginTop: 12 }}>
+                <Text style={styles.label}>2c. Chapter (Optional — leave empty for Universal)</Text>
+                <TouchableOpacity
+                  style={styles.chapterDropdownTrigger}
+                  onPress={() => setChapterPickerOpen((prev) => !prev)}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.chapterDropdownText} numberOfLines={1}>
+                    {selectedChapter ? selectedChapter : 'None (Universal — All Chapters)'}
+                  </Text>
+                  <Text style={styles.chapterDropdownArrow}>{chapterPickerOpen ? '▲' : '▼'}</Text>
+                </TouchableOpacity>
+
+                {chapterPickerOpen && (
+                  <View style={styles.chapterDropdownList}>
+                    <ScrollView nestedScrollEnabled style={{ maxHeight: 220 }}>
+                      <TouchableOpacity
+                        style={[styles.chapterOption, !selectedChapter && styles.chapterOptionActive]}
+                        onPress={() => {
+                          setSelectedChapter('');
+                          setChapterPickerOpen(false);
+                        }}
+                      >
+                        <Text style={[styles.chapterOptionText, !selectedChapter && styles.chapterOptionTextActive]}>
+                          None (Universal — All Chapters)
+                        </Text>
+                      </TouchableOpacity>
+                      {chaptersForSelection.map((ch, idx) => {
+                        const active = selectedChapter === ch;
+                        return (
+                          <TouchableOpacity
+                            key={ch}
+                            style={[styles.chapterOption, active && styles.chapterOptionActive]}
+                            onPress={() => {
+                              setSelectedChapter(ch);
+                              setChapterPickerOpen(false);
+                            }}
+                          >
+                            <Text style={[styles.chapterOptionText, active && styles.chapterOptionTextActive]}>
+                              {idx + 1}. {ch}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
+                  </View>
+                )}
               </View>
             )}
 
@@ -370,10 +460,25 @@ export default function AdminMaterialsScreen() {
               setAccessType(next.accessType);
             }
           }}
-          listTransform={(m) => ({
-            ...m,
-            accessType: m.accessType || m.access_type || 'free',
-          })}
+          listTransform={(m) => {
+            const yrLabel =
+              selectedExam === 'kcet' && m.puc_year === '1st_puc'
+                ? '1st PUC • '
+                : selectedExam === 'kcet' && m.puc_year === '2nd_puc'
+                  ? '2nd PUC • '
+                  : '';
+            const chLabel =
+              selectedExam === 'puc' || selectedExam === 'kcet'
+                ? m.chapter
+                  ? ` • ${yrLabel}${m.chapter}`
+                  : ' • Universal (All Chapters)'
+                : '';
+            return {
+              ...m,
+              subject: `${m.subject || ''}${chLabel}`,
+              accessType: m.accessType || m.access_type || 'free',
+            };
+          }}
           customCreateHandler={async (data) => {
             let created;
             if (selectedExam !== 'agri') {
@@ -389,6 +494,8 @@ export default function AdminMaterialsScreen() {
                   thumbnail_url: thumbnailUrl || null,
                   type: data.type || 'pdf',
                   is_free: (data.accessType || accessType) === 'free',
+                  chapter: selectedExam === 'puc' || selectedExam === 'kcet' ? selectedChapter || null : null,
+                  puc_year: selectedExam === 'kcet' ? selectedPucYear : selectedExam === 'puc' ? '2nd_puc' : null,
                 },
               });
             } else {
@@ -404,6 +511,7 @@ export default function AdminMaterialsScreen() {
               created = await apiFetch('/api/admin/materials', { token, method: 'POST', body: payload });
             }
             setThumbnailUrl('');
+            setSelectedChapter('');
             return created;
           }}
         />
@@ -465,4 +573,34 @@ const styles = StyleSheet.create({
   progressBarFill: { height: '100%', backgroundColor: '#2563eb' },
   resultBox: { marginTop: 16 },
   input: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, color: '#0f172a', backgroundColor: '#f8fafc' },
+  chapterDropdownTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    backgroundColor: '#f8fafc',
+  },
+  chapterDropdownText: { flex: 1, fontSize: 13, fontWeight: '700', color: '#0f172a', marginRight: 8 },
+  chapterDropdownArrow: { fontSize: 12, fontWeight: '800', color: '#64748b' },
+  chapterDropdownList: {
+    marginTop: 6,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 10,
+    backgroundColor: '#ffffff',
+    overflow: 'hidden',
+  },
+  chapterOption: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+  },
+  chapterOptionActive: { backgroundColor: '#eff6ff' },
+  chapterOptionText: { fontSize: 13, color: '#334155', fontWeight: '600' },
+  chapterOptionTextActive: { color: '#1d4ed8', fontWeight: '800' },
 });
