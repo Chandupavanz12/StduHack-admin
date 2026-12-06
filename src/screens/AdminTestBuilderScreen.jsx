@@ -155,6 +155,7 @@ export default function AdminTestBuilderScreen() {
       const parsedEnd = testMode === 'live_proctored' ? parse12hParts(endTimeInput, endAmPm) : null;
       if (isAgri) {
         // Agri Practical Test (MongoDB Atlas)
+        const optionKeys = ['A', 'B', 'C', 'D'];
         const payload = {
           title: title.trim(),
           isActive,
@@ -163,13 +164,18 @@ export default function AdminTestBuilderScreen() {
           testMode,
           startTime: parsedStart ? parsedStart.toISOString() : null,
           endTime: parsedEnd ? parsedEnd.toISOString() : null,
+          questionCount: questions.length,
           perQuestionSeconds: Number(perQuestionSeconds),
           marksCorrect: Number(marksCorrect),
-          questions: questions.map((q) => ({
+          questions: questions.map((q, idx) => ({
             imageUrl: q.imageUrl.trim(),
-            questionText: q.questionText.trim() || null,
-            options: q.options.map((o) => o.trim()),
-            correct: Number(q.correct),
+            questionText: q.questionText.trim() || 'Identify the specimen',
+            optionA: q.options[0].trim(),
+            optionB: q.options[1].trim(),
+            optionC: q.options[2].trim(),
+            optionD: q.options[3].trim(),
+            correctOption: optionKeys[Number(q.correct)] || 'A',
+            questionOrder: idx + 1,
           })),
         };
         await apiFetch('/api/admin/tests/builder', {
