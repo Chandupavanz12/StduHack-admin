@@ -4,6 +4,7 @@ import { Alert, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, Toucha
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch, uploadFormDataWithProgress } from '../api/client.js';
 import AdminCRUDPage from '../components/AdminCRUDPage.jsx';
+import ReorderModal from '../components/ReorderModal.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
 
 const PUC_SUBJECTS = ['Physics', 'Chemistry', 'Mathematics', 'Biology'];
@@ -24,6 +25,40 @@ export default function AdminModelPapersScreen() {
   const [uploadProgress, setUploadProgress] = useState(0);
   const [isUploading, setIsUploading] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
+  const [reorderOpen, setReorderOpen] = useState(false);
+  const [reorderItems, setReorderItems] = useState([]);
+  const [reorderSaving, setReorderSaving] = useState(false);
+
+  const openReorder = async () => {
+    try {
+      const res = await apiFetch('/api/admin/exam/model-papers?exam=puc', { token });
+      setReorderItems(Array.isArray(res?.modelPapers) ? res.modelPapers : []);
+      setReorderOpen(true);
+    } catch (err) {
+      showAlert('Error', err?.message || 'Failed to load model papers for reordering');
+    }
+  };
+
+  const saveReorder = async (ordered) => {
+    try {
+      setReorderSaving(true);
+      await apiFetch('/api/admin/reorder', {
+        token,
+        method: 'POST',
+        body: {
+          exam: 'puc',
+          type: 'model_papers',
+          items: ordered.map((it, idx) => ({ id: it.id, sortOrder: idx + 1 })),
+        },
+      });
+      setReorderOpen(false);
+      setRefreshTick((t) => t + 1);
+    } catch (err) {
+      showAlert('Error', err?.message || 'Failed to save order');
+    } finally {
+      setReorderSaving(false);
+    }
+  };
 
   // Edit modal state
   const [editModalVisible, setEditModalVisible] = useState(false);
@@ -203,6 +238,15 @@ export default function AdminModelPapersScreen() {
                 placeholderTextColor="#94a3b8"
               />
             </View>
+
+            <View style={{ marginTop: 12, flexDirection: 'row', justifyContent: 'flex-end' }}>
+              <TouchableOpacity
+                onPress={openReorder}
+                style={{ backgroundColor: '#eef2ff', borderWidth: 1, borderColor: '#c7d2fe', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10 }}
+              >
+                <Text style={{ color: '#4338ca', fontWeight: '800', fontSize: 12.5 }}>↕️ Reorder Model Papers (PUC)</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
 
@@ -287,6 +331,15 @@ export default function AdminModelPapersScreen() {
             setUploadProgress(0);
             return res;
           }}
+        />
+
+        <ReorderModal
+          visible={reorderOpen}
+          title="Reorder Model Papers (PUC)"
+          items={reorderItems}
+          saving={reorderSaving}
+          onClose={() => setReorderOpen(false)}
+          onSave={saveReorder}
         />
 
         {/* Edit Model Paper Modal */}
