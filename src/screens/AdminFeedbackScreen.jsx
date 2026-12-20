@@ -1,8 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch } from '../api/client.js';
 import { useAuth } from '../contexts/AuthContext.jsx';
+
+function showWebOrNativeAlert(title, msg) {
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.alert === 'function') {
+    window.alert(`${title}\n\n${msg}`);
+  } else {
+    Alert.alert(title, msg);
+  }
+}
 
 export default function AdminFeedbackScreen() {
   const { token } = useAuth();
@@ -31,7 +39,7 @@ export default function AdminFeedbackScreen() {
   }, [token]);
 
   const submitReply = async (f) => {
-    if (!replyText.trim()) return Alert.alert('Error', 'Please enter a reply message.');
+    if (!replyText.trim()) return showWebOrNativeAlert('Error', 'Please enter a reply message.');
     try {
       setSubmittingReply(true);
       await apiFetch(`/api/admin/feedback/reply/${f.id}`, {
@@ -39,29 +47,36 @@ export default function AdminFeedbackScreen() {
         method: 'POST',
         body: { replyText }
       });
-      Alert.alert('Success', 'In-App reply sent successfully.');
+      showWebOrNativeAlert('Success', 'In-App reply sent successfully.');
       setReplyingTo(null);
       setReplyText('');
     } catch (err) {
-      Alert.alert('Error', 'Failed to send reply: ' + err.message);
+      showWebOrNativeAlert('Error', 'Failed to send reply: ' + err.message);
     } finally {
       setSubmittingReply(false);
     }
   };
 
   const handleDelete = (id) => {
+    const performDelete = async () => {
+      try {
+        await apiFetch(`/api/admin/feedback/${id}`, { token, method: 'DELETE' });
+        fetchFeedbacks();
+      } catch (err) {
+        showWebOrNativeAlert('Error', 'Failed to delete: ' + err.message);
+      }
+    };
+
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      if (window.confirm('Are you sure you want to delete this feedback message?')) {
+        performDelete();
+      }
+      return;
+    }
+
     Alert.alert('Delete Feedback', 'Are you sure you want to delete this message?', [
       { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete', style: 'destructive', onPress: async () => {
-          try {
-            await apiFetch(`/api/admin/feedback/${id}`, { token, method: 'DELETE' });
-            fetchFeedbacks();
-          } catch (err) {
-            Alert.alert('Error', 'Failed to delete: ' + err.message);
-          }
-        }
-      }
+      { text: 'Delete', style: 'destructive', onPress: performDelete }
     ]);
   };
 

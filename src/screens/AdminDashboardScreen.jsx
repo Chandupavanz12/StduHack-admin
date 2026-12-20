@@ -14,6 +14,7 @@ const MANAGE_LINKS = [
   { to: '/admin/test-builder', icon: '🔧', label: 'Test Builder', desc: 'Craft Mock Exams' },
   { to: '/admin/videos', icon: '🎥', label: 'Videos', desc: 'Tutorials & Practical Guides' },
   { to: '/admin/materials', icon: '📚', label: 'Materials', desc: 'PDFs & Chapter Notes' },
+  { to: '/admin/model-papers', icon: '📘', label: 'Model Papers', desc: 'PUC Model Question Papers' },
   { to: '/admin/pyqs', icon: '📄', label: 'PYQs', desc: 'Previous Year Papers' },
   { to: '/admin/plans', icon: '💳', label: 'Plans', desc: 'Pricing & Tiers' },
   { to: '/admin/coupons', icon: '🎟️', label: 'Coupons', desc: 'Discount Codes & Plan Offers' },
