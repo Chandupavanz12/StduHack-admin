@@ -6,6 +6,7 @@ import { apiFetch, uploadFormDataWithProgress } from '../api/client.js';
 import AdminCRUDPage from '../components/AdminCRUDPage.jsx';
 import ReorderModal from '../components/ReorderModal.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
+import { showAlert, showConfirm } from '../utils/dialogs.js';
 
 const EXAM_SUBJECTS = {
   puc: ['Physics', 'Chemistry', 'Mathematics', 'Biology'],
@@ -107,6 +108,41 @@ export default function AdminPYQsScreen() {
     } finally {
       setEditSaving(false);
     }
+  };
+
+  const handleMoveToModelPaper = () => {
+    if (!editItem) return;
+    const msg = `Move "${editTitle.trim() || editItem.title}" to PUC Model Question Papers under ${editSubject} (${editYear})?`;
+    showConfirm(
+      'Move to Model Papers',
+      msg,
+      async () => {
+        try {
+          setEditSaving(true);
+          await apiFetch(`/api/admin/exam/pyqs/${editItem.id}/move-to-model-paper?exam=${selectedExam}`, {
+            token,
+            method: 'POST',
+            body: {
+              exam: selectedExam,
+              title: editTitle.trim() || editItem.title,
+              subject: editSubject.toLowerCase().trim(),
+              year: Number(editYear || 2026),
+              pdf_url: editPdfUrl.trim(),
+              is_free: editAccessType === 'free',
+            },
+          });
+          setEditModalVisible(false);
+          setEditItem(null);
+          setRefreshTick((t) => t + 1);
+          showAlert('Moved', 'Paper moved to PUC Model Question Papers successfully.');
+        } catch (err) {
+          showAlert('Error', err?.message || 'Failed to move paper to Model Papers');
+        } finally {
+          setEditSaving(false);
+        }
+      },
+      'Move'
+    );
   };
 
   const openReorder = async () => {
@@ -548,6 +584,27 @@ export default function AdminPYQsScreen() {
                   </View>
                 )}
               </ScrollView>
+
+              {selectedExam === 'puc' && (
+                <View style={{ paddingHorizontal: 14, paddingBottom: 10, backgroundColor: '#f8fafc' }}>
+                  <TouchableOpacity
+                    style={{
+                      backgroundColor: '#eef2ff',
+                      borderWidth: 1,
+                      borderColor: '#818cf8',
+                      paddingVertical: 11,
+                      borderRadius: 10,
+                      alignItems: 'center',
+                    }}
+                    onPress={handleMoveToModelPaper}
+                    disabled={editSaving}
+                  >
+                    <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#4338ca' }}>
+                      📘 Move to Model Papers ({editSubject} • {editYear})
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
 
               <View style={styles.modalFooter}>
                 <TouchableOpacity

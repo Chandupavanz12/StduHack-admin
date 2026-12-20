@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, Alert, ActivityIndicator, Modal, FlatList } from 'react-native';
 import { apiFetch } from '../api/client.js';
 import { useAuth } from '../contexts/AuthContext.jsx';
+import { showAlert, showConfirm } from '../utils/dialogs.js';
 
 const ICONS = ['📊', '🗂️', '👥', '📝', '🎬', '📚', '📋', '🔔', '⚙️', '📈', '👤', '❓', '🚪', '📄'];
 
@@ -145,17 +146,14 @@ export default function AdminMenuScreen() {
 
   const onDelete = (m) => {
     if (!m?.id) return;
-    Alert.alert('Delete', `Delete menu "${m.name}"?`, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: async () => {
-        try {
-          await apiFetch(`/api/admin/menu/${m.id}`, { token, method: 'DELETE' });
-          loadMenus();
-        } catch (e) {
-          Alert.alert('Error', e?.message || 'Failed to delete menu');
-        }
-      }}
-    ]);
+    showConfirm('Delete Menu', `Delete menu "${m.name}"?`, async () => {
+      try {
+        await apiFetch(`/api/admin/menu/${m.id}`, { token, method: 'DELETE' });
+        loadMenus();
+      } catch (e) {
+        showAlert('Error', e?.message || 'Failed to delete menu');
+      }
+    });
   };
 
   const moveMenu = async (id, dir) => {

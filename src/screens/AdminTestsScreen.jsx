@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch } from '../api/client.js';
 import ReorderModal from '../components/ReorderModal.jsx';
 import { useAuth } from '../contexts/AuthContext.jsx';
+import { showAlert, showConfirm } from '../utils/dialogs.js';
 
 function format12hParts(d) {
   if (!d) return { text: '', ampm: 'AM' };
@@ -89,19 +90,14 @@ export default function AdminTestsScreen() {
   }, [token]);
 
   const deleteTest = (id) => {
-    Alert.alert('Delete Test', 'Delete this test?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete', style: 'destructive', onPress: async () => {
-          try {
-            await apiFetch(`/api/admin/tests/${id}`, { token, method: 'DELETE' });
-            load();
-          } catch (err) {
-            Alert.alert('Error', err?.message || 'Failed to delete test');
-          }
-        }
+    showConfirm('Delete Test', 'Delete this test?', async () => {
+      try {
+        await apiFetch(`/api/admin/tests/${id}`, { token, method: 'DELETE' });
+        load();
+      } catch (err) {
+        showAlert('Error', err?.message || 'Failed to delete test');
       }
-    ]);
+    });
   };
 
   const openReEnableModal = (t) => {

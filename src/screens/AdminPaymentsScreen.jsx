@@ -6,6 +6,7 @@ import { ActivityIndicator, Alert, Platform, ScrollView, StyleSheet, Text, Touch
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch } from '../api/client.js';
 import { useAuth } from '../contexts/AuthContext.jsx';
+import { showAlert, showConfirm } from '../utils/dialogs.js';
 
 function formatINR(paise) {
   const n = Number(paise || 0) / 100;
@@ -346,27 +347,22 @@ export default function AdminPaymentsScreen() {
 
   const handleDeleteBulk = async () => {
     if (!selectedIds.length) return;
-    Alert.alert('Delete', `Are you sure you want to delete ${selectedIds.length} payment record(s)?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete', style: 'destructive', onPress: async () => {
-          try {
-            setBusy(true);
-            await apiFetch('/api/admin/payments', {
-              token,
-              method: 'DELETE',
-              body: { ids: selectedIds }
-            });
-            setSelectedIds([]);
-            fetchData();
-          } catch (err) {
-            Alert.alert('Error', err.message || 'Deletion failed');
-          } finally {
-            setBusy(false);
-          }
-        }
+    showConfirm('Delete Payments', `Are you sure you want to delete ${selectedIds.length} payment record(s)?`, async () => {
+      try {
+        setBusy(true);
+        await apiFetch('/api/admin/payments', {
+          token,
+          method: 'DELETE',
+          body: { ids: selectedIds }
+        });
+        setSelectedIds([]);
+        fetchData();
+      } catch (err) {
+        showAlert('Error', err.message || 'Deletion failed');
+      } finally {
+        setBusy(false);
       }
-    ]);
+    });
   };
 
   return (

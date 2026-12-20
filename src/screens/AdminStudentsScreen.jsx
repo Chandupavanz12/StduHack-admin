@@ -3,6 +3,7 @@ import { ActivityIndicator, Alert, FlatList, Modal, ScrollView, StyleSheet, Text
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiFetch } from '../api/client.js';
 import { useAuth } from '../contexts/AuthContext.jsx';
+import { showAlert, showConfirm } from '../utils/dialogs.js';
 
 let STUDENTS_CLIENT_CACHE = null;
 
@@ -186,24 +187,19 @@ export default function AdminStudentsScreen() {
   };
 
   const handleDeleteStudent = async (id, name) => {
-    Alert.alert('Delete', `PERMANENTLY delete "${name}"?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete', style: 'destructive', onPress: async () => {
-          try {
-            setBusy(true);
-            await apiFetch(`/api/admin/students/${id}`, { token, method: 'DELETE' });
-            setMessage(`Student "${name}" deleted.`);
-            closeModal();
-            fetchStudents();
-          } catch (err) {
-            Alert.alert('Error', err.message || 'Failed to delete.');
-          } finally {
-            setBusy(false);
-          }
-        }
+    showConfirm('Delete Student', `PERMANENTLY delete "${name}"?`, async () => {
+      try {
+        setBusy(true);
+        await apiFetch(`/api/admin/students/${id}`, { token, method: 'DELETE' });
+        setMessage(`Student "${name}" deleted.`);
+        closeModal();
+        fetchStudents();
+      } catch (err) {
+        showAlert('Error', err.message || 'Failed to delete.');
+      } finally {
+        setBusy(false);
       }
-    ]);
+    });
   };
 
   const availableYears = Array.from(new Set(students.map(s => {
