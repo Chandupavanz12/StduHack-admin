@@ -19,6 +19,7 @@ export default function AdminStudentsScreen() {
 
   const [adminPlans, setAdminPlans] = useState([]);
   const [planExamFilter, setPlanExamFilter] = useState('all');
+  const [deletionRequests, setDeletionRequests] = useState([]);
 
   const [modal, setModal] = useState(null);
   const [activeStudent, setActiveStudent] = useState(null);
@@ -30,15 +31,19 @@ export default function AdminStudentsScreen() {
   const fetchStudents = async () => {
     try {
       if (!STUDENTS_CLIENT_CACHE) setLoading(true);
-      const [res, pRes] = await Promise.all([
+      const [res, pRes, delRes] = await Promise.all([
         apiFetch('/api/admin/students', { token }),
         apiFetch('/api/admin/coupons/plans-catalog', { token }).catch(() => ({ plans: [] })),
+        apiFetch('/api/admin/deletion-requests', { token }).catch(() => ({ requests: [] })),
       ]);
       const list = res?.students || [];
       STUDENTS_CLIENT_CACHE = list;
       setStudents(list);
       if (Array.isArray(pRes?.plans)) {
         setAdminPlans(pRes.plans);
+      }
+      if (Array.isArray(delRes?.requests)) {
+        setDeletionRequests(delRes.requests);
       }
     } catch (err) {
       if (!STUDENTS_CLIENT_CACHE) setMessage(err?.message || 'Failed to fetch students.');
@@ -68,6 +73,46 @@ export default function AdminStudentsScreen() {
     setActiveStudent(s);
     setBlockReason(s.blockReason || '');
     setModal('block');
+  };
+
+  const handleApproveDeletion = (reqItem) => {
+    showConfirm(
+      'Approve Account Deletion',
+      `Permanently delete "${reqItem.name || reqItem.email}" and all their data?`,
+      async () => {
+        try {
+          setBusy(true);
+          await apiFetch(`/api/admin/deletion-requests/${reqItem.id}/approve`, { token, method: 'POST' });
+          setMessage(`Approved deletion & permanently deleted ${reqItem.email}.`);
+          fetchStudents();
+        } catch (err) {
+          showAlert('Error', err?.message || 'Failed to approve deletion request.');
+        } finally {
+          setBusy(false);
+        }
+      },
+      'Approve & Delete'
+    );
+  };
+
+  const handleRejectDeletion = (reqItem) => {
+    showConfirm(
+      'Reject Deletion Request',
+      `Reject deletion request for ${reqItem.email}?`,
+      async () => {
+        try {
+          setBusy(true);
+          await apiFetch(`/api/admin/deletion-requests/${reqItem.id}/reject`, { token, method: 'POST' });
+          setMessage(`Rejected deletion request for ${reqItem.email}.`);
+          fetchStudents();
+        } catch (err) {
+          showAlert('Error', err?.message || 'Failed to reject deletion request.');
+        } finally {
+          setBusy(false);
+        }
+      },
+      'Reject'
+    );
   };
 
   const handleBlockSubmit = async () => {
@@ -285,6 +330,83 @@ export default function AdminStudentsScreen() {
           <View style={styles.messageBox}>
             <Text style={styles.messageText}>{message}</Text>
             <TouchableOpacity onPress={() => setMessage('')}><Text style={styles.messageClose}>✕</Text></TouchableOpacity>
+          </View>
+        )}
+
+        {/* Pending Account Deletion Requests */}
+        {deletionRequests.filter((r) => r.status === 'pending').length > 0 && (
+          <View style={[styles.card, { borderColor: '#fecaca', backgroundColor: '#fff5f5' }]}>
+            <View style={[styles.cardHeader, { backgroundColor: '#fee2e2', borderBottomColor: '#fecaca' }]}>
+              <Text style={[styles.cardTitle, { color: '#991b1b' }]}>
+                🗑️ Pending Account Deletion Requests ({deletionRequests.filter((r) => r.status === 'pending').length})
+              </Text>
+            </View>
+            <View style={{ padding: 12, gap: 10 }}>
+              {deletionRequests
+                .filter((r) => r.status === 'pending')
+                .map((reqItem) => (
+                  <View
+                    key={reqItem.id}
+                    style={{
+                      backgroundColor: '#ffffff',
+                      borderRadius: 12,
+                      padding: 12,
+                      borderWidth: 1,
+                      borderColor: '#fecaca',
+                      gap: 8,
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: 14, fontWeight: '800', color: '#0f172a' }}>
+                          {reqItem.name || 'Student'}
+                        </Text>
+                        <Text style={{ fontSize: 12.5, color: '#475569', fontWeight: '600' }}>{reqItem.email}</Text>
+                        {!!reqItem.reason && (
+                          <Text style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>
+                            Reason: {reqItem.reason}
+                          </Text>
+                        )}
+                      </View>
+                      <Text style={{ fontSize: 11, color: '#94a3b8', fontWeight: '700' }}>
+                        {reqItem.requested_at ? new Date(reqItem.requested_at).toLocaleDateString() : ''}
+                      </Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      <TouchableOpacity
+                        style={{
+                          flex: 1,
+                          backgroundColor: '#dc2626',
+                          paddingVertical: 9,
+                          borderRadius: 8,
+                          alignItems: 'center',
+                        }}
+                        onPress={() => handleApproveDeletion(reqItem)}
+                        disabled={busy}
+                      >
+                        <Text style={{ color: '#ffffff', fontSize: 12.5, fontWeight: '800' }}>
+                          ✓ Approve &amp; Delete Permanently
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={{
+                          paddingHorizontal: 14,
+                          paddingVertical: 9,
+                          borderRadius: 8,
+                          backgroundColor: '#f1f5f9',
+                          borderWidth: 1,
+                          borderColor: '#cbd5e1',
+                          alignItems: 'center',
+                        }}
+                        onPress={() => handleRejectDeletion(reqItem)}
+                        disabled={busy}
+                      >
+                        <Text style={{ color: '#475569', fontSize: 12.5, fontWeight: '700' }}>Reject</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                ))}
+            </View>
           </View>
         )}
 
